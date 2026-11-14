@@ -783,9 +783,11 @@ from tests.conftest import requires_display  # noqa: E402
 
 @requires_display
 def test_the_mcp_page_builds_with_no_tokens(gallery_window) -> None:
-    from muga.settings_window import SettingsWindow
+    from muga.settings_window import SettingsPage
 
-    dialog = SettingsWindow(gallery_window, "mcp")
+    dialog = SettingsPage(gallery_window, "mcp")
+    # In the window, as the app shows it: a popover needs a root.
+    gallery_window._nav_view.push(dialog)
     try:
         assert dialog.get_visible_page_name() == "mcp"
         # No tokens on a fresh profile, so the address row stays hidden and
@@ -793,30 +795,30 @@ def test_the_mcp_page_builds_with_no_tokens(gallery_window) -> None:
         assert not dialog._mcp_active_row.get_active()
         assert not dialog._mcp_address_row.get_visible()
     finally:
-        dialog._closing = True
-        dialog.destroy()
+        dialog.teardown()
 
 
 @requires_display
 def test_turning_the_switch_on_without_a_token_bounces_it_back(gallery_window) -> None:
-    from muga.settings_window import SettingsWindow
+    from muga.settings_window import SettingsPage
 
-    dialog = SettingsWindow(gallery_window, "mcp")
+    dialog = SettingsPage(gallery_window, "mcp")
+    gallery_window._nav_view.push(dialog)
     try:
         dialog._mcp_store.tokens = []
         dialog._mcp_active_row.set_active(True)
         assert not dialog._mcp_active_row.get_active()
         assert not dialog.settings.mcp_enabled
     finally:
-        dialog._closing = True
-        dialog.destroy()
+        dialog.teardown()
 
 
 @requires_display
 def test_the_interface_combo_starts_on_this_device_only(gallery_window) -> None:
-    from muga.settings_window import SettingsWindow
+    from muga.settings_window import SettingsPage
 
-    dialog = SettingsWindow(gallery_window, "mcp")
+    dialog = SettingsPage(gallery_window, "mcp")
+    gallery_window._nav_view.push(dialog)
     try:
         selected = dialog._mcp_bind_values[dialog._mcp_bind_row.get_selected()]
         assert selected == "local"
@@ -828,15 +830,15 @@ def test_the_interface_combo_starts_on_this_device_only(gallery_window) -> None:
             if address:
                 assert scope in dialog._mcp_bind_values
     finally:
-        dialog._closing = True
-        dialog.destroy()
+        dialog.teardown()
 
 
 @requires_display
 def test_each_interface_choice_names_its_address(gallery_window) -> None:
-    from muga.settings_window import SettingsWindow
+    from muga.settings_window import SettingsPage
 
-    dialog = SettingsWindow(gallery_window, "mcp")
+    dialog = SettingsPage(gallery_window, "mcp")
+    gallery_window._nav_view.push(dialog)
     try:
         model = dialog._mcp_bind_row.get_model()
         labels = [model.get_string(i) for i in range(model.get_n_items())]
@@ -844,28 +846,27 @@ def test_each_interface_choice_names_its_address(gallery_window) -> None:
         for scope, label in zip(dialog._mcp_bind_values, labels):
             assert addresses[scope] in label
     finally:
-        dialog._closing = True
-        dialog.destroy()
+        dialog.teardown()
 
 
 @requires_display
 def test_a_saved_scope_with_no_interface_is_still_listed(gallery_window, monkeypatch) -> None:
     """Dropping it silently would move the user to a different scope — a
     narrower one is safe, but they would never be told."""
-    from muga.settings_window import SettingsWindow
+    from muga.settings_window import SettingsPage
 
     monkeypatch.setattr(mcp_server, "available_addresses", lambda: {
         "local": "127.0.0.1", "lan": "", "public": "", "all": "0.0.0.0",
     })
     gallery_window.settings.mcp_bind = "lan"
-    dialog = SettingsWindow(gallery_window, "mcp")
+    dialog = SettingsPage(gallery_window, "mcp")
+    gallery_window._nav_view.push(dialog)
     try:
         assert "lan" in dialog._mcp_bind_values
         assert dialog._mcp_bind_values[dialog._mcp_bind_row.get_selected()] == "lan"
     finally:
         gallery_window.settings.mcp_bind = "local"
-        dialog._closing = True
-        dialog.destroy()
+        dialog.teardown()
 
 
 @requires_display
@@ -873,9 +874,10 @@ def test_the_popover_marks_the_active_choice(gallery_window) -> None:
     """Replacing AdwComboRow's list factory also drops its tick, so the
     replacement has to carry one — otherwise an open list shows no sign of
     which scope is in force."""
-    from muga.settings_window import SettingsWindow
+    from muga.settings_window import SettingsPage
 
-    dialog = SettingsWindow(gallery_window, "mcp")
+    dialog = SettingsPage(gallery_window, "mcp")
+    gallery_window._nav_view.push(dialog)
     try:
         # Realising the popover is what binds the list items.
         dialog._mcp_bind_row.activate()
@@ -893,17 +895,17 @@ def test_the_popover_marks_the_active_choice(gallery_window) -> None:
     finally:
         gallery_window.settings.mcp_bind = "local"
         gallery_window.settings.save()
-        dialog._closing = True
-        dialog.destroy()
+        dialog.teardown()
 
 
 @requires_display
 def test_the_address_row_shows_a_dialable_host_for_every_scope(gallery_window) -> None:
     """"All interfaces" binds 0.0.0.0, which is not something to type into a
     client — the row has to name a real address instead."""
-    from muga.settings_window import SettingsWindow
+    from muga.settings_window import SettingsPage
 
-    dialog = SettingsWindow(gallery_window, "mcp")
+    dialog = SettingsPage(gallery_window, "mcp")
+    gallery_window._nav_view.push(dialog)
     token = None
     try:
         dialog._mcp_store.tokens = []
@@ -925,15 +927,15 @@ def test_the_address_row_shows_a_dialable_host_for_every_scope(gallery_window) -
         gallery_window.settings.mcp_enabled = False
         gallery_window.settings.save()
         mcp_server.shutdown()
-        dialog._closing = True
-        dialog.destroy()
+        dialog.teardown()
 
 
 @requires_display
 def test_picking_another_interface_persists_it(gallery_window) -> None:
-    from muga.settings_window import SettingsWindow
+    from muga.settings_window import SettingsPage
 
-    dialog = SettingsWindow(gallery_window, "mcp")
+    dialog = SettingsPage(gallery_window, "mcp")
+    gallery_window._nav_view.push(dialog)
     try:
         index = dialog._mcp_bind_values.index("all")
         dialog._mcp_bind_row.set_selected(index)
@@ -942,15 +944,15 @@ def test_picking_another_interface_persists_it(gallery_window) -> None:
     finally:
         gallery_window.settings.mcp_bind = "local"
         gallery_window.settings.save()
-        dialog._closing = True
-        dialog.destroy()
+        dialog.teardown()
 
 
 @requires_display
 def test_the_token_list_renders_one_row_per_token(gallery_window) -> None:
-    from muga.settings_window import SettingsWindow
+    from muga.settings_window import SettingsPage
 
-    dialog = SettingsWindow(gallery_window, "mcp")
+    dialog = SettingsPage(gallery_window, "mcp")
+    gallery_window._nav_view.push(dialog)
     try:
         dialog._mcp_store.tokens = [
             Token(id="1", name="Laptop", token="muga_" + "a" * 43),
@@ -964,8 +966,7 @@ def test_the_token_list_renders_one_row_per_token(gallery_window) -> None:
             child = child.get_next_sibling()
         assert titles == ["Laptop", "Phone"]
     finally:
-        dialog._closing = True
-        dialog.destroy()
+        dialog.teardown()
 
 
 # ---------------------------------------------------------------------------
