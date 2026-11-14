@@ -421,28 +421,43 @@ class Thumbnailer:
         # Encode to a private temp then atomically publish, so a concurrent
         # generator (scanner pool vs the UI's on-demand loader) or a killed
         # ffmpeg never leaves a truncated frame at *target*.
+        # The temp name ends in ".tmp", so both tools must be told the output
+        # format: ffmpeg refuses an unknown extension outright, and
+        # ffmpegthumbnailer falls back to PNG inside the .jpg.
         tmp = _tmp_sibling(target)
         if shutil.which("ffmpegthumbnailer"):
-            cmd = ["ffmpegthumbnailer", "-i", str(path), "-o", str(tmp), "-s", "320", "-q", "8"]
+            attempts = [["ffmpegthumbnailer", "-i", str(path), "-o", str(tmp), "-s", "320", "-q", "8", "-c", "jpeg"]]
         elif shutil.which("ffmpeg"):
-            cmd = ["ffmpeg", "-y", "-i", str(path), "-ss", "00:00:01", "-frames:v", "1", "-vf", "scale=320:-1", str(tmp)]
+            # One second in skips a black first frame; a clip shorter than
+            # that has no frame there, so fall back to the very first one.
+            def ffmpeg_cmd(seek: list[str]) -> list[str]:
+                return [
+                    "ffmpeg", "-y", "-loglevel", "error", "-i", str(path), *seek,
+                    "-frames:v", "1", "-vf", "scale=320:-1",
+                    "-f", "image2", "-c:v", "mjpeg", str(tmp),
+                ]
+            attempts = [ffmpeg_cmd(["-ss", "00:00:01"]), ffmpeg_cmd([])]
         else:
             return None
-        try:
-            subprocess.run(
-                cmd,
-                check=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=_VIDEO_THUMB_TIMEOUT_SEC,
-            )
-        except subprocess.TimeoutExpired:
-            LOGGER.warning("Video thumbnailer timed out for %s", path)
+        for cmd in attempts:
+            try:
+                subprocess.run(
+                    cmd,
+                    check=True,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=_VIDEO_THUMB_TIMEOUT_SEC,
+                )
+            except subprocess.TimeoutExpired:
+                LOGGER.warning("Video thumbnailer timed out for %s", path)
+                tmp.unlink(missing_ok=True)
+                return None
+            except (OSError, subprocess.CalledProcessError):
+                tmp.unlink(missing_ok=True)
+                continue
+            if tmp.exists() and tmp.stat().st_size > 0:
+                break
             tmp.unlink(missing_ok=True)
-            return None
-        except (OSError, subprocess.CalledProcessError):
-            tmp.unlink(missing_ok=True)
-            return None
         if not tmp.exists():
             return None
         try:
