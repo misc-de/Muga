@@ -43,7 +43,7 @@ from .opened_files import items_for_paths
 # first used.
 if TYPE_CHECKING:
     from .nextcloud import NextcloudClient
-    from .settings_window import SettingsWindow
+    from .settings_window import SettingsPage
 from .scanner import MediaScanner
 from .thumbnails import Thumbnailer, pillow_version_warning
 from .watcher import MediaWatcher
@@ -340,14 +340,9 @@ class GalleryWindow(
         # Track last-rendered view so we can preserve scroll position on refresh
         self._last_render_key: tuple[str, str | None] | None = None
 
-        # Tracked reference to a currently-open settings dialog. Adw.Preferences-
-        # Window is transient_for the parent but not auto-registered with the
-        # Adw.Application, so app.get_windows() can't find it for cleanup. We
-        # need an explicit reference so _recreate_window_for_layout_change can
-        # destroy it before destroying the parent — without it, parent-destroy
-        # doesn't reliably cascade to the dialog and the old modal lingers,
-        # producing two visible settings dialogs after a recreate.
-        self._settings_dialog: SettingsWindow | None = None
+        # The settings page while it is on the navigation stack, so a second
+        # tap on the header button does not push a second copy.
+        self._settings_page: SettingsPage | None = None
 
         # Dynamic tile-size CSS (updated via tick callback whenever the scroller resizes)
         self._tile_css = Gtk.CssProvider()
@@ -355,6 +350,16 @@ class GalleryWindow(
 
         self._apply_theme()
         self._load_css()
+        # The window content is a navigation stack: the gallery is its root
+        # page and Settings slides in on top, with the stock back arrow in its
+        # header and the swipe back from the left. Built once, here — the
+        # gallery page's child is what _build_ui swaps on a settings change,
+        # so a rebuild while Settings is open leaves Settings standing.
+        self._nav_view = Adw.NavigationView()
+        self._gallery_page = Adw.NavigationPage(title=APP_NAME, tag="gallery")
+        self._nav_view.add(self._gallery_page)
+        self._nav_view.connect("popped", self._on_page_popped)
+        self.set_content(self._nav_view)
         self._build_ui()
         self._theme_handler_id = Adw.StyleManager.get_default().connect(
             "notify::dark", self._on_system_theme_changed,
@@ -523,7 +528,7 @@ class GalleryWindow(
 
     def _build_ui(self) -> None:
         self.toolbar = Adw.ToolbarView()
-        self.set_content(self.toolbar)
+        self._gallery_page.set_child(self.toolbar)
 
         self.header = Adw.HeaderBar()
         self.toolbar.add_top_bar(self.header)
@@ -1667,30 +1672,20 @@ class GalleryWindow(
 
 
     def _open_settings(self, _button: Gtk.Button) -> None:
-        # Idempotent: if a dialog is already open, just bring it to the front
-        # instead of stacking a second one. The reference is cleared in
-        # _on_settings_dialog_closed when the dialog destroys.
-        existing = self._settings_dialog
-        if existing is not None:
-            try:
-                existing.present()
-                return
-            except Exception:
-                # Stale reference (rare race after destroy) — fall through
-                # and create a fresh one.
-                self._settings_dialog = None
-        from .settings_window import SettingsWindow
-        dialog = SettingsWindow(self)
-        self._settings_dialog = dialog
-        dialog.connect("close-request", self._on_settings_dialog_closed)
-        dialog.connect("destroy", self._on_settings_dialog_closed)
-        dialog.present()
+        # Idempotent: a second tap while the page is up (or still sliding in)
+        # must not stack a second copy on top of it.
+        if self._settings_page is not None:
+            return
+        from .settings_window import SettingsPage
+        page = SettingsPage(self)
+        self._settings_page = page
+        self._nav_view.push(page)
 
-    def _on_settings_dialog_closed(self, _dialog) -> bool:
-        # Drop the reference so the next menu-button click creates a fresh
-        # dialog. Returning False on close-request lets the close proceed.
-        self._settings_dialog = None
-        return False
+    def _on_page_popped(self, _view: Adw.NavigationView, page: Adw.NavigationPage) -> None:
+        # Back arrow, swipe, Escape or the mouse's back button all end here.
+        if page is self._settings_page:
+            self._settings_page = None
+            page.teardown()
 
     def _show_privacy_info(self, _button: Gtk.Button) -> None:
         """Show privacy and help information dialog."""
@@ -1900,8 +1895,8 @@ class GalleryWindow(
     def _recreate_window_for_layout_change(self) -> None:
         """Replace this window with a fresh GalleryWindow on the same app.
 
-        Any transient children (settings dialog) get destroyed with self when
-        ``self.destroy()`` runs at the end. The new window goes through the
+        The settings page, if open, is torn down first and goes down with
+        self when ``self.destroy()`` runs at the end. The new window goes through the
         same __init__ path as a normal app launch, so its Settings.load()
         picks up nav_position (already persisted by apply_settings) and the
         new layout is built once, cleanly, with no in-place tree mutation.
@@ -1930,20 +1925,13 @@ class GalleryWindow(
         self._stop_watching()
         new_window = GalleryWindow(app)
         new_window.present()
-        # Explicitly tear down our tracked settings dialog before destroying
-        # ourselves. Adw.PreferencesWindow with transient_for=parent isn't
-        # auto-registered with the Adw.Application, so iterating
-        # app.get_windows() cannot find it. Without this destroy the old
-        # dialog survives the parent destroy on some WMs and the user ends
-        # up with two settings dialogs visible after a recreate.
-        dialog = self._settings_dialog
-        if dialog is not None:
-            self._settings_dialog = None
-            try:
-                dialog.destroy()
-            except Exception:
-                LOGGER.debug("dialog.destroy failed", exc_info=True)
-        # Destroy after present + dialog cleanup so the app has a window at
+        # The settings page goes down with this window; stop its timers and
+        # worker callbacks first so none lands in the dying widget tree.
+        page = self._settings_page
+        if page is not None:
+            self._settings_page = None
+            page.teardown()
+        # Destroy after present + page cleanup so the app has a window at
         # all times — Adw quits the main loop when the last window goes
         # away, which would take the new window down with it on certain WMs.
         self.destroy()

@@ -570,12 +570,6 @@ def test_navigation_uses_spinner_broken_icon_and_pull_refresh() -> None:
     assert "self._nc_broken_img.set_visible(active)" in app_source
 
 
-def test_settings_search_is_disabled() -> None:
-    settings_source = Path("muga/settings_window.py").read_text(encoding="utf-8")
-
-    assert "self.set_search_enabled(False)" in settings_source
-
-
 def test_gallery_supports_date_group_sorting_headers() -> None:
     app_source = gallery_source()
     grid_source = Path("muga/gallery_grid.py").read_text(encoding="utf-8")
@@ -681,9 +675,9 @@ def test_settings_window_is_split_out_of_app_module() -> None:
     app_source = gallery_source()
     settings_source = Path("muga/settings_window.py").read_text(encoding="utf-8")
 
-    assert "from .settings_window import SettingsWindow" in app_source
-    assert "class SettingsWindow" not in app_source
-    assert "class SettingsWindow" in settings_source
+    assert "from .settings_window import SettingsPage" in app_source
+    assert "class SettingsPage" not in app_source
+    assert "class SettingsPage" in settings_source
 
 
 def test_viewer_is_split_out_of_app_module() -> None:

@@ -2283,45 +2283,20 @@ def test_recreate_window_destroys_old_after_new_is_presented() -> None:
     assert new_idx < present_idx < destroy_idx
 
 
-def test_recreate_destroys_tracked_settings_dialog_before_self() -> None:
-    """Regression: an earlier attempt iterated app.get_windows() to find the
-    settings dialog and destroy it. That doesn't work because Adw.Preferences-
-    Window with transient_for=parent isn't auto-registered with the app, so
-    the loop never found the dialog and parent-destroy left it behind on
-    some WMs — producing two visible dialogs after recreate. Fix: track the
-    dialog explicitly via self._settings_dialog and destroy it directly."""
+def test_recreate_tears_down_the_settings_page_before_self() -> None:
+    """The settings page dies with the window a layout change replaces; its
+    timers and worker callbacks must be stopped before that happens, after
+    the replacement is up (Adw quits when the last window goes)."""
     src = gallery_source()
     fn_def = src.index("def _recreate_window_for_layout_change")
     fn_end = src.index("\n    def ", fn_def + 1)
     fn_body = src[fn_def:fn_end]
-    new_idx     = fn_body.index("new_window = GalleryWindow(app)")
-    present_idx = fn_body.index("new_window.present()", new_idx)
-    track_read  = fn_body.index("self._settings_dialog", present_idx)
-    destroy_dlg = fn_body.index("dialog.destroy()", track_read)
-    self_dest   = fn_body.index("self.destroy()", destroy_dlg)
-    assert new_idx < present_idx < track_read < destroy_dlg < self_dest
+    present_idx = fn_body.index("new_window.present()")
+    teardown    = fn_body.index("page.teardown()", present_idx)
+    self_dest   = fn_body.index("self.destroy()", teardown)
+    assert present_idx < teardown < self_dest
     # Old (broken) loop must NOT be reintroduced.
     assert "for child in list(app.get_windows())" not in fn_body
-
-
-def test_open_settings_is_idempotent() -> None:
-    """Clicking the settings button twice must not stack two dialogs — the
-    second click presents the existing one. Pin via source order: the
-    existing-dialog branch returns before constructing a new SettingsWindow."""
-    src = gallery_source()
-    fn_def = src.index("def _open_settings(self, _button")
-    fn_end = src.index("\n    def ", fn_def + 1)
-    fn_body = src[fn_def:fn_end]
-    check_existing = fn_body.index("existing = self._settings_dialog")
-    early_present  = fn_body.index("existing.present()", check_existing)
-    early_return   = fn_body.index("return", early_present)
-    construct      = fn_body.index("dialog = SettingsWindow(self)", early_return)
-    assert check_existing < early_present < early_return < construct
-    # The newly constructed dialog is also tracked + close-listened.
-    track_idx = fn_body.index("self._settings_dialog = dialog", construct)
-    close_req = fn_body.index('dialog.connect("close-request"', track_idx)
-    destroy_c = fn_body.index('dialog.connect("destroy"', close_req)
-    assert construct < track_idx < close_req < destroy_c
 
 
 def test_recreate_does_not_auto_reopen_settings() -> None:
@@ -2333,11 +2308,11 @@ def test_recreate_does_not_auto_reopen_settings() -> None:
     src = gallery_source()
     # Neither the recreate path nor __init__ should write/read the hint.
     assert "_reopen_settings_page" not in src
-    # And no timeout/idle path should auto-construct a SettingsWindow.
+    # And no timeout/idle path should auto-construct a SettingsPage.
     init_def = src.index("def __init__(self, app: GalleryApplication)")
     init_end = src.index("\n    def ", init_def + 1)
     init_body = src[init_def:init_end]
-    assert "SettingsWindow(" not in init_body
+    assert "SettingsPage(" not in init_body
 
 
 def test_settings_pages_have_stable_names() -> None:

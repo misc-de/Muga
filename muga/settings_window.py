@@ -49,35 +49,34 @@ def _language_choices() -> list[tuple[str, str]]:
     ]
 
 
-class SettingsWindow(Adw.PreferencesWindow):
-    """Preferences UI.
+class SettingsPage(Adw.NavigationPage):
+    """Preferences, as a page the gallery window pushes onto its navigation
+    stack (GalleryWindow._open_settings).
 
-    Deliberately still an Adw.PreferencesWindow. libadwaita 1.6 deprecated it
-    in favour of Adw.PreferencesDialog, but:
+    A page rather than a window of its own, so Settings slides in over the
+    gallery like any other screen of a phone app: the header carries the stock
+    back arrow, a swipe from the left goes back, and so do Escape and the
+    mouse's back button. Adw.NavigationView supplies all of that.
 
-      * Adw.PreferencesDialog only exists from libadwaita 1.5, and the phone
-        targets Muga cares about (Droidian and FuriOS, both Debian bookworm)
-        ship 1.2 — there the replacement is simply absent.
-      * The two are not drop-in: a dialog is not a Gtk.Window, so the
-        ``close-request`` and ``destroy`` signals the gallery hangs the
-        dialog's lifecycle on (see GalleryWindow._show_settings) become
-        ``closed``, and ``destroy()`` becomes ``force_close()``.
+    The tabs (Folders, Appearance, …) are an Adw.ViewStack. A wide window
+    shows the switcher in the header; below the breakpoint it moves to a bar
+    at the bottom, where a thumb reaches it — the same split
+    Adw.PreferencesWindow used to make.
 
-    Supporting both would mean branching the base class and the teardown
-    contract at runtime — on a device this project cannot test against. The
-    deprecated API still works in GTK 4.22, so it stays until the phone
-    baseline moves. See docs/compatibility.md.
+    Leaving the page — however it is left — ends in ``teardown``; the gallery
+    calls it from the navigation view's ``popped`` signal.
     """
 
+    # Below this the five tab labels no longer fit the header.
+    _NARROW = "max-width: 550sp"
 
     def __init__(self, parent: GalleryWindow, initial_page: str | None = None) -> None:
-        super().__init__(transient_for=parent, modal=True, title=parent._("Settings"))
-        self.set_search_enabled(False)
+        super().__init__(title=parent._("Settings"), tag="settings")
         self.parent_window = parent
         self.settings = Settings(**parent.settings.__dict__)
-        # Set once the window is torn down. The NC connect-test and cache-size
+        # Set once the page is torn down. The NC connect-test and cache-size
         # probes run on daemon threads and bounce results back via
-        # GLib.idle_add; if the user closed Settings meanwhile, those callbacks
+        # GLib.idle_add; if the user left Settings meanwhile, those callbacks
         # must not touch the now-defunct widget tree.
         self._closing = False
         # The live QR-scan dialog, if one is open. Only ever one: each scan
@@ -88,20 +87,95 @@ class SettingsWindow(Adw.PreferencesWindow):
         self._columns_debounce_id = 0
         # Same, for the MCP port SpinRow — see _mcp_port_changed.
         self._mcp_port_debounce_id = 0
-        self.connect("destroy", self._on_destroy)
+        self._build_frame()
+        # A page torn down with its window rather than popped (a layout change
+        # recreates the gallery window) still stops its timers.
+        self.connect("destroy", lambda _w: self.teardown())
         self._build()
         if initial_page:
-            # Switch to the named page (e.g. after a nav-position change
-            # recreates the window and reopens settings to where the user was).
-            # Falls back to the default first page if the name doesn't exist —
-            # set_visible_page_name is forgiving with unknown names.
-            try:
-                self.set_visible_page_name(initial_page)
-            except Exception:
-                LOGGER.debug("set_visible_page_name failed", exc_info=True)
+            # Unknown names leave the first page showing.
+            self.set_visible_page_name(initial_page)
         # Suppress GTK's default "focus the first focusable widget" so opening
         # settings doesn't pop up the on-screen keyboard on a SpinRow / Entry.
-        idle_once(self.set_focus, None)
+        self.connect("shown", lambda _p: self._clear_focus())
+
+    def _build_frame(self) -> None:
+        self._stack = Adw.ViewStack()
+
+        header = Adw.HeaderBar()
+        switcher = Adw.ViewSwitcher(stack=self._stack, policy=Adw.ViewSwitcherPolicy.WIDE)
+        header.set_title_widget(switcher)
+        switcher_bar = Adw.ViewSwitcherBar(stack=self._stack)
+
+        toolbar = Adw.ToolbarView()
+        toolbar.add_top_bar(header)
+        toolbar.set_content(self._stack)
+        toolbar.add_bottom_bar(switcher_bar)
+
+        # A breakpoint bin must declare the smallest size it supports; this is
+        # under the narrowest phone in portrait.
+        frame = Adw.BreakpointBin(width_request=300, height_request=300)
+        frame.set_child(toolbar)
+        narrow = Adw.Breakpoint.new(Adw.BreakpointCondition.parse(self._NARROW))
+        narrow.add_setter(header, "title-widget", Adw.WindowTitle(title=self.get_title()))
+        narrow.add_setter(switcher_bar, "reveal", True)
+        frame.add_breakpoint(narrow)
+        self.set_child(frame)
+
+        # Escape goes back, as it closed the settings window before. Global
+        # scope, because the page opens with nothing focused (see _clear_focus)
+        # and a local shortcut would never see the key.
+        escape = Gtk.ShortcutController(scope=Gtk.ShortcutScope.GLOBAL)
+        escape.add_shortcut(Gtk.Shortcut(
+            trigger=Gtk.ShortcutTrigger.parse_string("Escape"),
+            action=Gtk.CallbackAction.new(self._on_escape),
+        ))
+        self.add_controller(escape)
+
+    def _on_escape(self, *_args) -> bool:
+        view = self.get_ancestor(Adw.NavigationView)
+        if view is None or view.get_visible_page() is not self:
+            return False
+        # A dialog over the page (add a token, edit a folder …) takes Escape
+        # for itself; leaving Settings too would throw away what it shows.
+        root = self.get_root()
+        if isinstance(root, Adw.ApplicationWindow) and root.get_visible_dialog() is not None:
+            return False
+        view.pop()
+        return True
+
+    def _clear_focus(self) -> None:
+        root = self.get_root()
+        if isinstance(root, Gtk.Window):
+            root.set_focus(None)
+
+    def _add_page(self, page: Adw.PreferencesPage) -> None:
+        stack_page = self._stack.add_titled(page, page.get_name(), page.get_title())
+        stack_page.set_icon_name(page.get_icon_name())
+
+    def get_visible_page_name(self) -> str | None:
+        return self._stack.get_visible_child_name()
+
+    def set_visible_page_name(self, name: str) -> None:
+        if self._stack.get_child_by_name(name) is not None:
+            self._stack.set_visible_child_name(name)
+
+    def teardown(self) -> None:
+        """Stop everything that could still call back into this page. Safe to
+        call more than once — popping and the window going down both end
+        here."""
+        if self._closing:
+            return
+        self._closing = True
+        if self._columns_debounce_id:
+            GLib.source_remove(self._columns_debounce_id)
+            self._columns_debounce_id = 0
+        if self._mcp_port_debounce_id:
+            GLib.source_remove(self._mcp_port_debounce_id)
+            self._mcp_port_debounce_id = 0
+        self._cancel_no_update_reset()
+        if self._qr_dialog is not None:
+            self._qr_dialog.force_close()
 
     def _(self, text: str) -> str:
         return self.parent_window._(text)
@@ -111,7 +185,7 @@ class SettingsWindow(Adw.PreferencesWindow):
         # Stable name (independent of the translated title) so callers can
         # jump to a specific page via set_visible_page_name().
         media.set_name("folders")
-        self.add(media)
+        self._add_page(media)
         group = Adw.PreferencesGroup(title=self._("Folders"))
         media.add(group)
 
@@ -146,7 +220,7 @@ class SettingsWindow(Adw.PreferencesWindow):
 
         app = Adw.PreferencesPage(title=self._("Appearance"), icon_name="preferences-desktop-appearance-symbolic")
         app.set_name("appearance")
-        self.add(app)
+        self._add_page(app)
         theme_group = Adw.PreferencesGroup(title=self._("Appearance"))
         app.add(theme_group)
         theme_group.add(self._combo_row("theme", "Theme", [("system", "System"), ("light", "Light"), ("dark", "Dark")]))
@@ -224,7 +298,7 @@ class SettingsWindow(Adw.PreferencesWindow):
             icon_name="dialog-information-symbolic",
         )
         page.set_name("diagnostics")
-        self.add(page)
+        self._add_page(page)
 
         self._build_updates_group(page)
 
@@ -519,7 +593,7 @@ class SettingsWindow(Adw.PreferencesWindow):
     def _build_nextcloud_page(self) -> None:
         page = Adw.PreferencesPage(title="Nextcloud", icon_name="folder-remote-symbolic")
         page.set_name("nextcloud")
-        self.add(page)
+        self._add_page(page)
 
         # Track whether the user explicitly chose "manual" in the setup dialog —
         # before that, the credentials fields stay hidden so the page just shows
@@ -1034,7 +1108,7 @@ class SettingsWindow(Adw.PreferencesWindow):
     def _build_mcp_page(self) -> None:
         page = Adw.PreferencesPage(title="MCP", icon_name="robot-symbolic")
         page.set_name("mcp")
-        self.add(page)
+        self._add_page(page)
 
         # The token file is the source of truth and the running server reads
         # it too, so this is loaded fresh here rather than carried on Settings.
@@ -1869,7 +1943,7 @@ class SettingsWindow(Adw.PreferencesWindow):
 
     def _choose_folder_for_key(self, _btn: Gtk.Button, attr: str, path_lbl: Gtk.Label) -> None:
         chooser = Gtk.FileChooserNative(
-            title=self._("Choose folder"), transient_for=self,
+            title=self._("Choose folder"), transient_for=self.parent_window,
             action=Gtk.FileChooserAction.SELECT_FOLDER,
         )
         chooser.connect("response", self._media_folder_chosen, attr, path_lbl)
@@ -1960,16 +2034,6 @@ class SettingsWindow(Adw.PreferencesWindow):
         dialog.present(self)
         idle_once(entry.grab_focus)
 
-    def _on_destroy(self, _w) -> None:
-        self._closing = True
-        if self._columns_debounce_id:
-            GLib.source_remove(self._columns_debounce_id)
-            self._columns_debounce_id = 0
-        if self._mcp_port_debounce_id:
-            GLib.source_remove(self._mcp_port_debounce_id)
-            self._mcp_port_debounce_id = 0
-        self._cancel_no_update_reset()
-
     def _columns_changed(self, row: Adw.SpinRow, _param) -> None:
         # notify::value fires on every step while the user holds the +/- button
         # (or drags). Debounce so we persist (an fsync via Settings.save) and
@@ -2043,7 +2107,7 @@ class SettingsWindow(Adw.PreferencesWindow):
 
     def _choose_folder(self, _button: Gtk.Button, attr: str, row: Adw.ActionRow) -> None:
         chooser = Gtk.FileChooserNative(
-            title=self._("Choose folder"), transient_for=self,
+            title=self._("Choose folder"), transient_for=self.parent_window,
             action=Gtk.FileChooserAction.SELECT_FOLDER,
         )
         chooser.connect("response", self._folder_response, attr, row)
@@ -2061,7 +2125,7 @@ class SettingsWindow(Adw.PreferencesWindow):
 
     def _add_location(self, _button: Gtk.Button) -> None:
         chooser = Gtk.FileChooserNative(
-            title=self._("Choose folder"), transient_for=self,
+            title=self._("Choose folder"), transient_for=self.parent_window,
             action=Gtk.FileChooserAction.SELECT_FOLDER,
         )
         # Start at the user's home directory rather than wherever the chooser
@@ -2294,7 +2358,7 @@ class SettingsWindow(Adw.PreferencesWindow):
 
         def _open_picker(_btn):
             chooser = Gtk.FileChooserNative(
-                title=self._("Choose folder"), transient_for=self,
+                title=self._("Choose folder"), transient_for=self.parent_window,
                 action=Gtk.FileChooserAction.SELECT_FOLDER,
             )
             try:

@@ -1,6 +1,6 @@
-"""Tests for the settings dialog.
+"""Tests for the settings page.
 
-The dialog is almost entirely widget construction, so most of the value here
+The page is almost entirely widget construction, so most of the value here
 is in building it for real and walking its pages — that alone catches a
 mis-parented row or a renamed attribute, which is otherwise only visible when
 a user opens the page.
@@ -23,7 +23,7 @@ from tests.conftest import requires_display
 
 sw = pytest.importorskip("muga.settings_window")
 
-SettingsWindow = sw.SettingsWindow
+SettingsPage = sw.SettingsPage
 
 
 # ---------------------------------------------------------------------------
@@ -31,7 +31,7 @@ SettingsWindow = sw.SettingsWindow
 # ---------------------------------------------------------------------------
 
 def test_qr_parses_a_full_login_url() -> None:
-    parsed = SettingsWindow._parse_nc_login_url(
+    parsed = SettingsPage._parse_nc_login_url(
         "nc://login/user:alice&password:s3cret&server:https://cloud.example.org",
     )
     assert parsed == {
@@ -40,14 +40,14 @@ def test_qr_parses_a_full_login_url() -> None:
 
 
 def test_qr_accepts_a_password_only_code() -> None:
-    parsed = SettingsWindow._parse_nc_login_url("nc://login/password:only")
+    parsed = SettingsPage._parse_nc_login_url("nc://login/password:only")
     assert parsed == {"password": "only"}
 
 
 def test_qr_requires_a_password() -> None:
     """Without one there is nothing to fill in, so the raw text is treated as
     a plain app password instead."""
-    assert SettingsWindow._parse_nc_login_url("nc://login/user:alice") is None
+    assert SettingsPage._parse_nc_login_url("nc://login/user:alice") is None
 
 
 @pytest.mark.parametrize(
@@ -56,12 +56,12 @@ def test_qr_requires_a_password() -> None:
      "NC://LOGIN/password:x", "just-an-app-password"],
 )
 def test_qr_rejects_anything_that_is_not_a_login_url(text) -> None:
-    assert SettingsWindow._parse_nc_login_url(text) is None
+    assert SettingsPage._parse_nc_login_url(text) is None
 
 
 def test_qr_ignores_unknown_fields() -> None:
     """A future Nextcloud release adding a field must not break the scan."""
-    parsed = SettingsWindow._parse_nc_login_url(
+    parsed = SettingsPage._parse_nc_login_url(
         "nc://login/user:alice&password:pw&flavour:vanilla",
     )
     assert parsed == {"user": "alice", "password": "pw"}
@@ -70,12 +70,12 @@ def test_qr_ignores_unknown_fields() -> None:
 def test_qr_keeps_a_password_containing_colons() -> None:
     """partition() splits on the first colon only — an app password with one
     in it must survive intact."""
-    parsed = SettingsWindow._parse_nc_login_url("nc://login/password:aa:bb:cc")
+    parsed = SettingsPage._parse_nc_login_url("nc://login/password:aa:bb:cc")
     assert parsed["password"] == "aa:bb:cc"
 
 
 def test_qr_keeps_the_scheme_in_the_server_field() -> None:
-    parsed = SettingsWindow._parse_nc_login_url(
+    parsed = SettingsPage._parse_nc_login_url(
         "nc://login/password:pw&server:https://cloud.example.org:8443",
     )
     assert parsed["server"] == "https://cloud.example.org:8443"
@@ -95,25 +95,25 @@ def _update_win(last_check="") -> SimpleNamespace:
 def test_update_row_shows_the_version() -> None:
     from muga import updater
 
-    text = SettingsWindow._update_row_subtitle(_update_win())
+    text = SettingsPage._update_row_subtitle(_update_win())
     assert f"v{updater.get_current_version()}" in text
 
 
 def test_update_row_shows_the_last_check() -> None:
     iso = datetime(2026, 3, 14, 9, 30).isoformat()
-    text = SettingsWindow._update_row_subtitle(_update_win(iso))
+    text = SettingsPage._update_row_subtitle(_update_win(iso))
     assert "14.03.2026" in text
     assert "09:30" in text
 
 
 def test_update_row_takes_an_explicit_timestamp() -> None:
     win = _update_win("")
-    text = SettingsWindow._update_row_subtitle(win, datetime(2026, 1, 2, 3, 4).isoformat())
+    text = SettingsPage._update_row_subtitle(win, datetime(2026, 1, 2, 3, 4).isoformat())
     assert "02.01.2026" in text
 
 
 def test_update_row_ignores_an_unparsable_timestamp() -> None:
-    text = SettingsWindow._update_row_subtitle(_update_win("not-a-date"))
+    text = SettingsPage._update_row_subtitle(_update_win("not-a-date"))
     assert "Last checked" not in text
 
 
@@ -127,7 +127,7 @@ def test_check_update_worker_survives_a_raising_updater() -> None:
     win = SimpleNamespace(_=lambda s: s, _on_check_update_done=MagicMock())
     with patch.object(sw.updater, "check_for_update", side_effect=RuntimeError("no net")), \
          patch.object(sw.GLib, "idle_add") as idle:
-        SettingsWindow._do_check_update(win)
+        SettingsPage._do_check_update(win)
     idle.assert_called_once()
     info = idle.call_args[0][1]
     assert info.available is False
@@ -137,7 +137,7 @@ def test_apply_update_worker_survives_a_raising_updater() -> None:
     win = SimpleNamespace(_=lambda s: s, _on_apply_update_done=MagicMock())
     with patch.object(sw.updater, "apply_update", side_effect=OSError("disk full")), \
          patch.object(sw.GLib, "idle_add") as idle:
-        SettingsWindow._do_apply_update(win)
+        SettingsPage._do_apply_update(win)
     idle.assert_called_once_with(win._on_apply_update_done, False)
 
 
@@ -145,14 +145,14 @@ def test_apply_update_worker_reports_success() -> None:
     win = SimpleNamespace(_=lambda s: s, _on_apply_update_done=MagicMock())
     with patch.object(sw.updater, "apply_update", return_value=True), \
          patch.object(sw.GLib, "idle_add") as idle:
-        SettingsWindow._do_apply_update(win)
+        SettingsPage._do_apply_update(win)
     assert idle.call_args[0][1] is True
 
 
 def test_cancel_no_update_reset_clears_the_timer() -> None:
     win = SimpleNamespace(_no_update_reset_src=17)
     with patch.object(sw.GLib, "source_remove") as remove:
-        SettingsWindow._cancel_no_update_reset(win)
+        SettingsPage._cancel_no_update_reset(win)
     remove.assert_called_once_with(17)
     assert win._no_update_reset_src == 0
 
@@ -160,7 +160,7 @@ def test_cancel_no_update_reset_clears_the_timer() -> None:
 def test_cancel_no_update_reset_without_a_timer() -> None:
     win = SimpleNamespace(_no_update_reset_src=0)
     with patch.object(sw.GLib, "source_remove") as remove:
-        SettingsWindow._cancel_no_update_reset(win)
+        SettingsPage._cancel_no_update_reset(win)
     remove.assert_not_called()
 
 
@@ -170,7 +170,7 @@ def test_reset_update_button_skips_a_closing_dialog() -> None:
     button = MagicMock()
     win = SimpleNamespace(_=lambda s: s, _closing=True, _update_btn=button,
                           _no_update_reset_src=5)
-    SettingsWindow._reset_update_btn_idle(win)
+    SettingsPage._reset_update_btn_idle(win)
     button.set_label.assert_not_called()
     assert win._no_update_reset_src == 0
 
@@ -179,7 +179,7 @@ def test_reset_update_button_restores_the_idle_label() -> None:
     button = MagicMock()
     win = SimpleNamespace(_=lambda s: s, _closing=False, _update_btn=button,
                           _no_update_reset_src=5)
-    SettingsWindow._reset_update_btn_idle(win)
+    SettingsPage._reset_update_btn_idle(win)
     button.set_label.assert_called_once_with("Check for updates")
     button.set_sensitive.assert_called_once_with(True)
 
@@ -191,7 +191,7 @@ def test_reset_update_button_restores_the_idle_label() -> None:
 def test_cache_size_text_is_human_readable() -> None:
     row = MagicMock()
     win = SimpleNamespace(_=lambda s: s, _closing=False, _cache_size_row=row)
-    SettingsWindow._set_cache_size_text(win, 5 * 1024 * 1024)
+    SettingsPage._set_cache_size_text(win, 5 * 1024 * 1024)
     text = row.set_subtitle.call_args[0][0]
     assert "MB" in text or "MiB" in text
 
@@ -199,7 +199,7 @@ def test_cache_size_text_is_human_readable() -> None:
 def test_cache_size_text_skips_a_closing_dialog() -> None:
     row = MagicMock()
     win = SimpleNamespace(_=lambda s: s, _closing=True, _cache_size_row=row)
-    SettingsWindow._set_cache_size_text(win, 1024)
+    SettingsPage._set_cache_size_text(win, 1024)
     row.set_subtitle.assert_not_called()
 
 
@@ -212,14 +212,125 @@ def settings_dialog(gallery_window):
     made = []
 
     def _make(initial_page=None):
-        dialog = SettingsWindow(gallery_window, initial_page)
+        dialog = SettingsPage(gallery_window, initial_page)
+        # In the window, as the app shows it: popovers and dialogs need a root.
+        gallery_window._nav_view.push(dialog)
         made.append(dialog)
         return dialog
 
     yield _make
 
     for dialog in made:
-        dialog._closing = True
+        dialog.teardown()
+
+
+# ---------------------------------------------------------------------------
+# Settings as a page on the gallery's navigation stack
+# ---------------------------------------------------------------------------
+
+@requires_display
+def test_the_settings_button_slides_settings_in_over_the_gallery(gallery_window) -> None:
+    gallery_window._open_settings(None)
+    page = gallery_window._settings_page
+    try:
+        assert isinstance(page, SettingsPage)
+        assert gallery_window._nav_view.get_visible_page() is page
+        # The gallery stays underneath, which is what the back arrow and the
+        # swipe return to.
+        assert gallery_window._nav_view.get_previous_page(page) is gallery_window._gallery_page
+    finally:
+        page.teardown()
+
+
+@requires_display
+def test_a_second_tap_does_not_stack_a_second_settings_page(gallery_window) -> None:
+    gallery_window._open_settings(None)
+    first = gallery_window._settings_page
+    try:
+        gallery_window._open_settings(None)
+        assert gallery_window._settings_page is first
+        assert gallery_window._nav_view.get_navigation_stack().get_n_items() == 2
+    finally:
+        first.teardown()
+
+
+@requires_display
+def test_going_back_tears_the_page_down(gallery_window, pump) -> None:
+    gallery_window._open_settings(None)
+    page = gallery_window._settings_page
+
+    gallery_window._nav_view.pop()
+    pump()
+
+    assert gallery_window._nav_view.get_visible_page() is gallery_window._gallery_page
+    assert gallery_window._settings_page is None
+    assert page._closing
+    # And the button works again afterwards.
+    gallery_window._open_settings(None)
+    assert gallery_window._settings_page is not None
+    gallery_window._settings_page.teardown()
+
+
+@requires_display
+def test_escape_goes_back_from_settings(gallery_window, pump) -> None:
+    gallery_window._open_settings(None)
+    page = gallery_window._settings_page
+
+    assert page._on_escape() is True
+    pump()
+
+    assert gallery_window._nav_view.get_visible_page() is gallery_window._gallery_page
+    assert page._closing
+
+
+@requires_display
+def test_escape_leaves_settings_alone_while_a_dialog_is_open(gallery_window, pump) -> None:
+    """Escape belongs to the dialog then; it must not also pop the page and
+    throw away what the dialog was editing."""
+    gallery_window.present()
+    gallery_window._open_settings(None)
+    page = gallery_window._settings_page
+    dialog = sw.Adw.AlertDialog(heading="x")
+    dialog.add_response("cancel", "Cancel")
+    dialog.present(page)
+    pump()
+    try:
+        assert page._on_escape() is False
+        assert gallery_window._nav_view.get_visible_page() is page
+    finally:
+        dialog.force_close()
+        page.teardown()
+
+
+@requires_display
+def test_a_settings_rebuild_leaves_the_settings_page_standing(gallery_window) -> None:
+    """Most settings rebuild the gallery's widget tree while Settings is still
+    open. That rebuild swaps the gallery page's child, not the window content
+    — which is the navigation view holding Settings."""
+    gallery_window._open_settings(None)
+    page = gallery_window._settings_page
+    try:
+        old_toolbar = gallery_window.toolbar
+        gallery_window._build_ui()
+
+        assert gallery_window.get_content() is gallery_window._nav_view
+        assert gallery_window._nav_view.get_visible_page() is page
+        assert gallery_window._gallery_page.get_child() is gallery_window.toolbar
+        assert gallery_window.toolbar is not old_toolbar
+    finally:
+        page.teardown()
+
+
+@requires_display
+def test_teardown_runs_once(settings_dialog) -> None:
+    page = settings_dialog()
+    page._columns_debounce_id = sw.GLib.timeout_add(10_000, lambda: False)
+
+    page.teardown()
+    page.teardown()
+
+    assert page._closing
+    assert page._columns_debounce_id == 0
 
 
 @requires_display
@@ -334,7 +445,7 @@ def test_scan_qr_does_not_stack_a_second_camera() -> None:
     """Each scan holds a camera pipeline. Two at once is what pushed the
     user's phone into the OOM killer — and tapping the button again is the
     natural reaction when the camera is slow to come up."""
-    dialog = SettingsWindow.__new__(SettingsWindow)
+    dialog = SettingsPage.__new__(SettingsPage)
     open_dialog = MagicMock()
     dialog._qr_dialog = open_dialog
 
@@ -345,7 +456,7 @@ def test_scan_qr_does_not_stack_a_second_camera() -> None:
 
 def test_closing_the_qr_dialog_releases_the_camera() -> None:
     """The pipeline does not stop itself when its preview widget goes away."""
-    dialog = SettingsWindow.__new__(SettingsWindow)
+    dialog = SettingsPage.__new__(SettingsPage)
     dialog._qr_dialog = MagicMock()
     scanner = MagicMock()
 
@@ -383,7 +494,7 @@ def test_qr_success_reconnects_without_being_asked(settings_dialog) -> None:
 def test_force_reconnect_drops_the_live_session_first() -> None:
     """Nextcloud issues a fresh app password per code, so the session running
     on the previous one must not survive the scan."""
-    dialog = SettingsWindow.__new__(SettingsWindow)
+    dialog = SettingsPage.__new__(SettingsPage)
     client = MagicMock()
     dialog.parent_window = SimpleNamespace(
         _nc_thumb_shared_client=client, _nc_session_active=True,
@@ -403,7 +514,7 @@ def test_force_reconnect_drops_the_live_session_first() -> None:
 
 def test_force_reconnect_survives_a_client_that_wont_close() -> None:
     """A half-dead client must not strand the user without a reconnect."""
-    dialog = SettingsWindow.__new__(SettingsWindow)
+    dialog = SettingsPage.__new__(SettingsPage)
     client = MagicMock()
     client.close.side_effect = OSError("already gone")
     dialog.parent_window = SimpleNamespace(
@@ -815,7 +926,7 @@ def test_picking_a_language_marks_it_as_deliberate() -> None:
     win = SimpleNamespace(settings=settings, parent_window=parent)
     row = SimpleNamespace(values=["system", "de", "en"], get_selected=lambda: 0)
 
-    SettingsWindow._combo_changed(win, row, None, "language")
+    SettingsPage._combo_changed(win, row, None, "language")
 
     assert settings.language == "system"
     assert settings.language_default_migrated is True
@@ -829,7 +940,7 @@ def test_picking_another_setting_leaves_the_language_flag_alone() -> None:
     win = SimpleNamespace(settings=settings, parent_window=parent)
     row = SimpleNamespace(values=["system", "light", "dark"], get_selected=lambda: 1)
 
-    SettingsWindow._combo_changed(win, row, None, "theme")
+    SettingsPage._combo_changed(win, row, None, "theme")
 
     assert settings.theme == "light"
     assert settings.language_default_migrated is False
