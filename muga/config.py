@@ -72,17 +72,111 @@ def migrate_legacy_dirs() -> None:
                 LOGGER.warning("Could not migrate %s", src, exc_info=True)
 
 
-def default_path(name: str) -> str:
+def xdg_user_dir(name: str) -> Path | None:
+    """The XDG user directory *name* ("PICTURES", "VIDEOS", …), or None.
+
+    Read from user-dirs.dirs, the file xdg-user-dirs writes in the system
+    language at login — it is what makes ~/Bilder on a German desktop and
+    ~/Pictures on an English one. Parsed here rather than asked of GLib so
+    that config stays importable without GI. Same file and same rules as
+    g_get_user_special_dir: $XDG_CONFIG_HOME/user-dirs.dirs, the last
+    assignment wins, and a directory set to $HOME itself means "disabled".
+    In the Flatpak, XDG_CONFIG_HOME is the per-app config directory, and
+    flatpak puts the host's user-dirs.dirs there with the paths expanded.
+    """
+    config_home = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    try:
+        text = (config_home / "user-dirs.dirs").read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    value = None
+    for line in text.splitlines():
+        match = re.match(rf'\s*XDG_{name}_DIR\s*=\s*"(.*)"\s*$', line)
+        if match:
+            value = match.group(1).replace('\\"', '"')
+    if value is None:
+        return None
+    if value == "$HOME" or value.startswith("$HOME/"):
+        path = Path.home() / value[len("$HOME"):].lstrip("/")
+    elif value.startswith("/"):
+        path = Path(value)
+    else:
+        return None
+    return None if path == Path.home() else path
+
+
+# Names a screenshot tool may already have given its folder under Pictures:
+# GNOME's and KDE's English "Screenshots", GNOME's German "Bildschirmfotos".
+# An existing one is used as it is, whatever the language — a second, empty
+# folder next to the one the screenshots actually land in would be useless.
+_SCREENSHOT_DIR_NAMES = ("Screenshots", "Bildschirmfotos")
+
+
+def _screenshots_dir_name() -> str:
+    """The screenshot folder's name in the system language.
+
+    The system language rather than Muga's own: the folder sits next to
+    ~/Bilder or ~/Pictures, which follow the system too, and it is where the
+    desktop's screenshot tool saves. Muga's catalogue translates
+    "Screenshots" the way GNOME names that folder (de: Bildschirmfotos).
+    """
+    from .i18n import Translator
+
+    return Translator(language="system").gettext("Screenshots") or "Screenshots"
+
+
+def _legacy_default_path(name: str) -> Path:
+    """What Muga picked before it read user-dirs.dirs — now only the fallback
+    for a system without the file."""
     candidates = {
         "photos": [Path.home() / "Photos", Path.home() / "Bilder", Path.home() / "Pictures"],
         "pictures": [Path.home() / "Pictures", Path.home() / "Bilder"],
         "videos": [Path.home() / "Videos"],
-        "screenshots": [Path.home() / "Pictures" / "Screenshots", Path.home() / "Bilder" / "Bildschirmfotos"],
-    }
-    for path in candidates[name]:
+    }[name]
+    for path in candidates:
         if path.exists():
-            return str(path)
-    return str(candidates[name][0])
+            return path
+    return candidates[0]
+
+
+def default_path(name: str) -> str:
+    """The default folder for the built-in category *name*.
+
+    Photos and Overview are the system's Pictures directory, Videos its
+    Videos directory, Screenshots a folder inside Pictures.
+    """
+    if name == "screenshots":
+        base = xdg_user_dir("PICTURES") or _legacy_default_path("pictures")
+        local = _screenshots_dir_name()
+        for candidate in dict.fromkeys((local, *_SCREENSHOT_DIR_NAMES)):
+            if (base / candidate).is_dir():
+                return str(base / candidate)
+        return str(base / local)
+    xdg = xdg_user_dir("VIDEOS" if name == "videos" else "PICTURES")
+    return str(xdg or _legacy_default_path(name))
+
+
+# The built-in folder settings. Each one follows default_path() until the
+# user picks a folder for it (or removes it) in Settings — see
+# Settings.custom_dirs.
+DIR_FIELDS = {
+    "photos_dir": "photos",
+    "pictures_dir": "pictures",
+    "videos_dir": "videos",
+    "screenshots_dir": "screenshots",
+}
+
+# Every path the pre-user-dirs default_path() could hand out. A stored value
+# from this set was Muga's pick rather than the user's, so the one-shot
+# migration in load() is allowed to move it on.
+def _legacy_defaults() -> set[str]:
+    return {
+        str(Path.home() / sub)
+        for sub in (
+            "Photos", "Bilder", "Pictures", "Videos",
+            "Pictures/Screenshots", "Bilder/Bildschirmfotos",
+        )
+    }
 
 
 # Thumbnail/preview disk-cache ceiling in MB. Named rather than inlined so
@@ -123,6 +217,15 @@ class Settings:
     pictures_dir: str = field(default_factory=lambda: default_path("pictures"))
     videos_dir: str = field(default_factory=lambda: default_path("videos"))
     screenshots_dir: str = field(default_factory=lambda: default_path("screenshots"))
+    # The folder fields above (by attribute name) that the user set or
+    # cleared in Settings. Every other one is re-derived from default_path()
+    # at each start, so it follows the system: ~/Bilder on a German desktop,
+    # ~/Pictures on an English one, and a changed language along with it.
+    custom_dirs: list[str] = field(default_factory=list)
+    # One-shot marker for that change. Installs that predate it stored the
+    # folder paths verbatim, with nothing to tell Muga's pick from the
+    # user's — see _migrate_folder_defaults.
+    folder_defaults_migrated: bool = False
     extra_locations: list[str] = field(default_factory=list)
     # Display names for the entries in extra_locations, index-aligned. An empty
     # string falls back to Path(path).name. Stored as a parallel list (not as
@@ -354,6 +457,13 @@ class Settings:
                 settings.language,
             )
             settings.save()
+        folders_changed = False
+        if not settings.folder_defaults_migrated:
+            settings._migrate_folder_defaults()
+            folders_changed = True
+        folders_changed |= settings.follow_default_dirs()
+        if folders_changed:
+            settings.save()
         settings.grid_columns = min(max(int(settings.grid_columns), 2), 10)
         # Ports below 1024 need root on Linux and would fail to bind; above
         # 65535 there is nothing to bind to at all. A hand-edited value out of
@@ -396,6 +506,69 @@ class Settings:
             except Exception:
                 settings.camera_image_resolution = None
         return settings
+
+    def _migrate_folder_defaults(self) -> None:
+        """Sort the stored folder paths of an older install into Muga's
+        picks and the user's.
+
+        A path counts as Muga's pick if it already is today's default, or
+        if the old default_path() could have produced it and it does not
+        exist — ~/Pictures/Screenshots on a German desktop, say, which the
+        old fixed list handed out although nothing was ever there. Anything
+        else stays exactly where it is: a stored ~/Photos that holds the
+        user's pictures is not swapped for ~/Bilder behind their back, and
+        an empty value is a folder they removed.
+        """
+        custom = set(self.custom_dirs)
+        legacy = _legacy_defaults()
+        for attr, name in DIR_FIELDS.items():
+            value = getattr(self, attr)
+            muga_pick = value == default_path(name) or (
+                value in legacy and not Path(value).exists()
+            )
+            if not muga_pick:
+                custom.add(attr)
+        self.custom_dirs = [attr for attr in DIR_FIELDS if attr in custom]
+        self.folder_defaults_migrated = True
+
+    def follow_default_dirs(self) -> bool:
+        """Point every folder the user has not chosen at today's default.
+        Returns True if one of them moved."""
+        changed = False
+        for attr, name in DIR_FIELDS.items():
+            if attr in self.custom_dirs:
+                continue
+            default = default_path(name)
+            if getattr(self, attr) != default:
+                LOGGER.info("%s follows the system: %s", attr, default)
+                setattr(self, attr, default)
+                changed = True
+        return changed
+
+    def set_dir(self, attr: str, path: str) -> None:
+        """Set a built-in folder from Settings. From then on it is the
+        user's choice and no longer follows the system default."""
+        setattr(self, attr, path)
+        if attr in DIR_FIELDS and attr not in self.custom_dirs:
+            self.custom_dirs = [*self.custom_dirs, attr]
+
+    def ensure_screenshots_dir(self) -> None:
+        """Create the default screenshot folder inside Pictures.
+
+        Only the default one, and only inside a Pictures folder that exists:
+        a folder the user picked is theirs to create, and Muga does not
+        invent a whole ~/Pictures tree on a system that has none.
+        """
+        if "screenshots_dir" in self.custom_dirs or not self.screenshots_dir:
+            return
+        path = Path(self.screenshots_dir)
+        if path.exists() or not path.parent.is_dir():
+            return
+        try:
+            path.mkdir()
+            LOGGER.info("Created the screenshot folder %s", path)
+        except OSError:
+            LOGGER.warning("Could not create the screenshot folder %s", path, exc_info=True)
 
     def save(self) -> bool:
         """Persist the settings. Returns False if they could not be written.

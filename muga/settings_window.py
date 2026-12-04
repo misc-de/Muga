@@ -1957,8 +1957,8 @@ class SettingsPage(Adw.NavigationPage):
             file = chooser.get_file()
             if file is not None:
                 path = file.get_path() or ""
-                setattr(self.settings, attr, path)
-                setattr(self.parent_window.settings, attr, path)
+                self.settings.set_dir(attr, path)
+                self.parent_window.settings.set_dir(attr, path)
                 path_lbl.set_label(path)
                 self.parent_window.settings.save()
                 self.parent_window._rebuild_categories()
@@ -2118,7 +2118,7 @@ class SettingsPage(Adw.NavigationPage):
             file = chooser.get_file()
             if file is not None:
                 path = file.get_path() or ""
-                setattr(self.settings, attr, path)
+                self.settings.set_dir(attr, path)
                 row.set_subtitle(path)
                 self.parent_window.apply_settings(self.settings)
         chooser.destroy()
@@ -2265,8 +2265,10 @@ class SettingsPage(Adw.NavigationPage):
             self._remove_extra_at(spec["extra_idx"])
         else:
             # Built-in: clear the path; the categories() filter will then drop it.
-            setattr(self.settings, spec["attr"], "")
-            setattr(self.parent_window.settings, spec["attr"], "")
+            # set_dir: a removed folder must not come back as the system
+            # default at the next start.
+            self.settings.set_dir(spec["attr"], "")
+            self.parent_window.settings.set_dir(spec["attr"], "")
             order = [k for k in (self.settings.media_folder_order or []) if k != key]
             self.settings.media_folder_order = order
             self.parent_window.settings.media_folder_order = order
