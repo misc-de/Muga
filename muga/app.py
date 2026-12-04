@@ -225,13 +225,14 @@ class GalleryWindow(
         # still gets a working window and a visible explanation.
         self._startup_warning: str = ""
         try:
-            self.settings = Settings.load()
+            self.settings = Settings.load(desktop=display_is_desktop())
         except Exception:
             LOGGER.exception("Could not load settings — starting with defaults")
             self.settings = Settings()
             self._startup_warning = "settings"
         # Before the first scan, so the folder is in the gallery from the start
-        # and the screenshot tool finds it in place.
+        # and the screenshot tool finds it in place. A phone only: on a
+        # desktop screenshots_dir is empty by default (config.default_dir).
         self.settings.ensure_screenshots_dir()
         self.translator = Translator(self.settings.language)
         try:

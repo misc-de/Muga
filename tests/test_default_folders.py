@@ -183,3 +183,46 @@ def test_a_chosen_folder_does_not_follow_the_system(home: Path) -> None:
 
     assert reloaded.photos_dir == "/mnt/fotos"
     assert reloaded.videos_dir == str(home / "Vidéos")
+
+
+# ── Desktop: no Screenshots category by default ───────────────────────────
+
+
+def test_a_desktop_has_no_screenshot_folder_by_default(home: Path) -> None:
+    _user_dirs(home, "$HOME/Bilder", "$HOME/Videos")
+    (home / "Bilder").mkdir()
+
+    settings = Settings.load(desktop=True)
+    settings.ensure_screenshots_dir()
+
+    assert settings.screenshots_dir == ""
+    assert "screenshots" not in [key for key, _label, _path in settings.categories()]
+    assert not (home / "Bilder" / "Bildschirmfotos").exists()
+    # Photos still follows the system on a desktop.
+    assert settings.photos_dir == str(home / "Bilder")
+
+
+def test_a_desktop_drops_an_old_default_screenshot_folder(home: Path) -> None:
+    # GNOME's screenshot tool made the folder, and the old fixed list picked
+    # it up. The category goes; the files stay and still show under Photos.
+    _user_dirs(home, "$HOME/Bilder", "$HOME/Videos")
+    (home / "Bilder" / "Bildschirmfotos").mkdir(parents=True)
+    (home / "Bilder" / "Bildschirmfotos" / "shot.png").write_bytes(b"")
+    _write_settings(screenshots_dir=str(home / "Bilder" / "Bildschirmfotos"))
+
+    settings = Settings.load(desktop=True)
+
+    assert settings.screenshots_dir == ""
+    assert "screenshots_dir" not in settings.custom_dirs
+    assert (home / "Bilder" / "Bildschirmfotos" / "shot.png").exists()
+
+
+def test_a_screenshot_folder_chosen_on_a_desktop_stays(home: Path) -> None:
+    _user_dirs(home, "$HOME/Bilder", "$HOME/Videos")
+    settings = Settings.load(desktop=True)
+    settings.set_dir("screenshots_dir", str(home / "Bilder" / "Bildschirmfotos"))
+    settings.save()
+
+    reloaded = Settings.load(desktop=True)
+
+    assert reloaded.screenshots_dir == str(home / "Bilder" / "Bildschirmfotos")
