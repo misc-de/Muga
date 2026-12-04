@@ -68,6 +68,18 @@
   </screenshots>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.5.23" date="2026-12-04">
+      <description>
+        <p>The default folders follow the system language: Bilder on a German
+        system, Pictures on an English one, and they move along when the
+        language changes. Folders you pick in Settings stay where they
+        are.</p>
+        <p>On a phone, Screenshots is a folder inside Pictures and is created
+        if it is missing. A desktop no longer gets a Screenshots tab of its
+        own: the screenshots there show under Photos.</p>
+        <p>The software centre now shows a website link for Muga.</p>
+      </description>
+    </release>
     <release version="0.5.22" date="2026-11-15">
       <description>
         <p>Videos now get thumbnails in the Flatpak, and wherever ffmpeg is
