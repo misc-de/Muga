@@ -357,6 +357,9 @@ def test_settings_save_and_load_roundtrip(tmp_path: Path, monkeypatch) -> None:
         pictures_dir="/pictures",
         videos_dir="/videos",
         screenshots_dir="/screenshots",
+        # Chosen in Settings, so load() leaves all four where they are.
+        custom_dirs=list(config.DIR_FIELDS),
+        folder_defaults_migrated=True,
         extra_locations=["/run/media/card", "/home/user/Nextcloud"],
         sort_mode="folder",
         theme="dark",

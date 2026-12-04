@@ -230,6 +230,9 @@ class GalleryWindow(
             LOGGER.exception("Could not load settings — starting with defaults")
             self.settings = Settings()
             self._startup_warning = "settings"
+        # Before the first scan, so the folder is in the gallery from the start
+        # and the screenshot tool finds it in place.
+        self.settings.ensure_screenshots_dir()
         self.translator = Translator(self.settings.language)
         try:
             self.database = Database()
