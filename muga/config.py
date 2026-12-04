@@ -166,6 +166,20 @@ DIR_FIELDS = {
     "screenshots_dir": "screenshots",
 }
 
+def default_dir(name: str, *, desktop: bool) -> str:
+    """default_path(), except that a desktop has no Screenshots category.
+
+    Screenshots are a phone thing: that is where they pile up next to the
+    camera roll and want their own tab. On a desktop they are rare, the
+    screenshot tool's folder sits inside Pictures anyway, so Photos already
+    shows them, and an extra tab nobody asked for is clutter. "" is the same
+    empty value a removed folder has — no tab, nothing created.
+    """
+    if name == "screenshots" and desktop:
+        return ""
+    return default_path(name)
+
+
 # Every path the pre-user-dirs default_path() could hand out. A stored value
 # from this set was Muga's pick rather than the user's, so the one-shot
 # migration in load() is allowed to move it on.
@@ -416,24 +430,36 @@ class Settings:
         return accepted
 
     @classmethod
-    def load(cls) -> "Settings":
+    def defaults(cls, *, desktop: bool = False) -> "Settings":
+        """Fresh settings for this device: no settings.json, or one that
+        could not be used."""
+        settings = cls(folder_defaults_migrated=True)
+        settings.follow_default_dirs(desktop=desktop)
+        return settings
+
+    @classmethod
+    def load(cls, *, desktop: bool = False) -> "Settings":
+        """Read settings.json. *desktop* says whether Muga runs on a
+        desktop-sized screen (gtk_util.display_is_desktop); it decides the
+        default folders, see default_dir. False, the phone answer, is also
+        what a headless run gets."""
         path = CONFIG_DIR / "settings.json"
         if not path.exists():
-            return cls()
+            return cls.defaults(desktop=desktop)
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
-            return cls()
+            return cls.defaults(desktop=desktop)
         if not isinstance(data, dict):
             # Valid JSON, but not an object (null, a list, a bare string …).
             cls._quarantine(path, f"top level is {type(data).__name__}, not an object")
-            return cls()
+            return cls.defaults(desktop=desktop)
         try:
             settings = cls(**cls._accepted_fields(data))
         except Exception:
             LOGGER.warning("settings.json could not be applied", exc_info=True)
             cls._quarantine(path, "could not be applied")
-            return cls()
+            return cls.defaults(desktop=desktop)
         if not settings.cache_budget_migrated and settings.cache_max_mb <= 0:
             # Only rewrite an unlimited budget that was never a real choice.
             # Deliberately choosing 0 in Settings sets the flag there, so this
@@ -459,9 +485,9 @@ class Settings:
             settings.save()
         folders_changed = False
         if not settings.folder_defaults_migrated:
-            settings._migrate_folder_defaults()
+            settings._migrate_folder_defaults(desktop=desktop)
             folders_changed = True
-        folders_changed |= settings.follow_default_dirs()
+        folders_changed |= settings.follow_default_dirs(desktop=desktop)
         if folders_changed:
             settings.save()
         settings.grid_columns = min(max(int(settings.grid_columns), 2), 10)
@@ -507,7 +533,7 @@ class Settings:
                 settings.camera_image_resolution = None
         return settings
 
-    def _migrate_folder_defaults(self) -> None:
+    def _migrate_folder_defaults(self, *, desktop: bool) -> None:
         """Sort the stored folder paths of an older install into Muga's
         picks and the user's.
 
@@ -518,29 +544,34 @@ class Settings:
         else stays exactly where it is: a stored ~/Photos that holds the
         user's pictures is not swapped for ~/Bilder behind their back, and
         an empty value is a folder they removed.
+
+        The exception is Screenshots on a desktop, which no longer has that
+        category by default: an old default there goes even when it exists.
+        The files stay where they are and still show under Photos.
         """
         custom = set(self.custom_dirs)
         legacy = _legacy_defaults()
         for attr, name in DIR_FIELDS.items():
             value = getattr(self, attr)
-            muga_pick = value == default_path(name) or (
-                value in legacy and not Path(value).exists()
+            muga_pick = value == default_dir(name, desktop=desktop) or (
+                value in legacy
+                and (not Path(value).exists() or (desktop and name == "screenshots"))
             )
             if not muga_pick:
                 custom.add(attr)
         self.custom_dirs = [attr for attr in DIR_FIELDS if attr in custom]
         self.folder_defaults_migrated = True
 
-    def follow_default_dirs(self) -> bool:
+    def follow_default_dirs(self, *, desktop: bool = False) -> bool:
         """Point every folder the user has not chosen at today's default.
         Returns True if one of them moved."""
         changed = False
         for attr, name in DIR_FIELDS.items():
             if attr in self.custom_dirs:
                 continue
-            default = default_path(name)
+            default = default_dir(name, desktop=desktop)
             if getattr(self, attr) != default:
-                LOGGER.info("%s follows the system: %s", attr, default)
+                LOGGER.info("%s follows the system: %r", attr, default)
                 setattr(self, attr, default)
                 changed = True
         return changed
