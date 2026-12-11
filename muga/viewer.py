@@ -211,6 +211,9 @@ class ViewerWindow(Adw.ApplicationWindow):
         self._pending_rotation_action = None
         self._current_display_path: str | None = None
         self._current_is_video: bool = False
+        # The stream of a web link while it plays (web_video.py); its pipeline
+        # holds network connections, so it is stopped when the viewer moves on.
+        self._web_stream: Any = None
 
         # 360° photos (see panorama.py): shown as a sphere, through which the
         # phone looks like a window when it has the orientation sensor. The
@@ -523,6 +526,7 @@ class ViewerWindow(Adw.ApplicationWindow):
         # Bump the token so any in-flight decode for the previous item is
         # discarded when it lands instead of painting over the new one.
         self._show_token += 1
+        self._close_web_stream()
         self._set_view_gestures_enabled(True)
         child = self.stack.get_first_child()
         while child:
@@ -566,6 +570,11 @@ class ViewerWindow(Adw.ApplicationWindow):
             spinner_box.append(spinner)
             self.stack.add_child(spinner_box)
             threading.Thread(target=self._nc_download_worker, args=(item,), daemon=True).start()
+            return
+
+        from .web_video import is_web_url
+        if is_web_url(item.path):
+            self._show_web_video(item)
             return
 
         if item.is_video:
@@ -613,6 +622,95 @@ class ViewerWindow(Adw.ApplicationWindow):
         self.zoom_gesture.set_propagation_phase(phase)
         self.click_gesture.set_propagation_phase(phase)
         self.scroll_controller.set_propagation_phase(phase)
+
+    def _show_web_video(self, item: MediaItem) -> None:
+        """A link: find its streams off the main loop, behind a spinner.
+
+        Nothing of a file applies to it, so delete, info and share stay hidden.
+        """
+        self._current_is_video = True
+        self._set_view_actions_visible(False)
+        self._apply_chrome_visibility()
+        spinner = Gtk.Spinner()
+        spinner.start()
+        spinner.set_size_request(48, 48)
+        spinner.set_halign(Gtk.Align.CENTER)
+        spinner.set_valign(Gtk.Align.CENTER)
+        spinner.set_hexpand(True)
+        spinner.set_vexpand(True)
+        self.stack.add_child(spinner)
+        token = self._show_token
+        threading.Thread(target=self._web_video_worker, args=(item.path, token), daemon=True).start()
+
+    def _web_video_worker(self, url: str, token: int) -> None:
+        from .web_video import WebVideoError, resolve
+        try:
+            result: Any = resolve(url)
+        except WebVideoError as err:
+            LOGGER.info("Cannot play %s: %s", url, err)
+            result = err
+        idle_once(self._play_web_video, token, result)
+
+    def _play_web_video(self, token: int, result: Any) -> None:
+        if token != self._show_token or self._closing:
+            return
+        from .web_video import WebVideoError, WebVideoStream
+        stream = None
+        if not isinstance(result, WebVideoError):
+            try:
+                stream = WebVideoStream(result)
+            except (WebVideoError, GLib.Error) as err:
+                LOGGER.warning("Cannot play %s: %s", result.page_url, err)
+                result = err
+        self._clear_stack()
+        if stream is None:
+            self._show_web_video_error(result)
+            return
+        self._web_stream = stream
+        self.set_title(result.title)
+        video = Gtk.Video()
+        video.set_autoplay(True)
+        video.set_media_stream(stream)
+        self.stack.add_child(video)
+        stream.connect("notify::prepared", self._on_media_prepared)
+        stream.connect("notify::error", self._on_web_stream_error)
+
+    def _on_web_stream_error(self, stream, _param=None) -> None:
+        if stream is not self._web_stream or stream.get_error() is None:
+            return
+        self._close_web_stream()
+        self._clear_stack()
+        self._show_web_video_error(stream.get_error())
+
+    def _show_web_video_error(self, error: Any) -> None:
+        _ = self.parent_window._
+        if getattr(error, "missing_tool", False):
+            msg = _("Playing videos from websites needs yt-dlp.")
+        else:
+            msg = _("This video cannot be played.")
+        lbl = Gtk.Label(label=msg)
+        lbl.set_justify(Gtk.Justification.CENTER)
+        lbl.set_wrap(True)
+        lbl.set_margin_top(24)
+        lbl.set_margin_bottom(24)
+        lbl.set_margin_start(24)
+        lbl.set_margin_end(24)
+        lbl.add_css_class("title-2")
+        self.stack.add_child(lbl)
+        # Nothing to watch: the way out has to be visible
+        self._set_chrome_visible(True)
+
+    def _clear_stack(self) -> None:
+        child = self.stack.get_first_child()
+        while child:
+            next_child = child.get_next_sibling()
+            self.stack.remove(child)
+            child = next_child
+
+    def _close_web_stream(self) -> None:
+        stream, self._web_stream = self._web_stream, None
+        if stream is not None:
+            stream.close()
 
     def _show_nc_blocked(self, item: MediaItem) -> None:
         """Render a placeholder for an NC item when the NC connection is
@@ -1178,6 +1276,7 @@ class ViewerWindow(Adw.ApplicationWindow):
         if self._rotation != 0:
             self._check_rotation_before_action(self.destroy)
             return True
+        self._close_web_stream()
         if self.props.fullscreened:
             self.unfullscreen()
         if not self.standalone:

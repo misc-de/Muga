@@ -39,7 +39,7 @@ sort by date and photos are grouped under clear section headers (day / week / mo
 - **Built-in editor**  
 crop, rotate, adjust brightness / contrast / colour channels, add frames for holidays and occasions, drop stickers
 - **Video playback**  
-watch videos directly in the app or hand them off to any external player
+watch videos directly in the app or hand them off to any external player; links open too: a video file, or any page `yt-dlp` knows (picture up to 1080p, the codecs phones decode in hardware first)
 - **Selection mode**  
 long-press any photo to enter multi-select, then delete or move a whole batch at once
 - **Folder view**  

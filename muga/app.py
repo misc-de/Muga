@@ -172,8 +172,15 @@ class GalleryApplication(Adw.Application):
         if "muga.tracer" in sys.modules:
             sys.modules["muga.tracer"].start_heartbeat()
         window = self._gallery_window()
-        paths = [path for path in (file.get_path() for file in files) if path]
-        window.open_files(paths)
+        from .web_video import is_web_url
+        links = [file.get_uri() for file in files if is_web_url(file.get_uri())]
+        paths = [path for path in (file.get_path() for file in files
+                                   if not is_web_url(file.get_uri())) if path]
+        if links:
+            # A link is one video to watch, not a set to swipe through
+            window.open_web_video(links[0])
+        if paths or not links:
+            window.open_files(paths)
 
     def on_window_removed(self, _app: Adw.Application, window: Gtk.Window) -> None:
         """The last viewer of a file from elsewhere takes the hidden gallery along."""
@@ -1590,6 +1597,20 @@ class GalleryWindow(
             return
         from .viewer import ViewerWindow
         viewer = ViewerWindow(self, items, index, self.settings.external_video_player)
+        if not self.get_visible():
+            viewer.standalone = True
+        viewer.present()
+
+    def open_web_video(self, url: str) -> None:
+        """Play a link handed over by the desktop or a browser.
+
+        Like a file from elsewhere: the gallery stays hidden unless it was
+        open, and closing the video ends the app. The external player setting
+        is for files in the gallery; a link always plays here.
+        """
+        from .viewer import ViewerWindow
+        from .web_video import web_item
+        viewer = ViewerWindow(self, [web_item(url)], 0)
         if not self.get_visible():
             viewer.standalone = True
         viewer.present()

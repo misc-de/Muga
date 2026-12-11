@@ -13,7 +13,8 @@ an issue.
 
 - All your photos, thumbnails, and the search index stay on your machine.
 - The app makes network requests **only** to a Nextcloud server **you**
-  configured, and **only** while you keep the Nextcloud integration enabled.
+  configured, and **only** while you keep the Nextcloud integration enabled,
+  and to the site of a video link **you** open in Muga, while it plays.
 - The optional MCP server is the one thing that *accepts* connections. It is
   off by default, listens on this device only unless you widen it, and refuses
   to start without a token you issued. It reads the index; it can only add,
@@ -48,8 +49,11 @@ location yourself is still scanned; only descending into one is refused.
 
 ## What goes over the network
 
-The **only** outbound network traffic is to the Nextcloud instance you
-configure yourself:
+Muga sends requests to two kinds of servers, both of your choosing: the
+Nextcloud instance you configure yourself, and the site of a video link you
+open in Muga.
+
+### Nextcloud
 
 - WebDAV requests for folder listings, thumbnails, and on-demand file
   downloads ([muga/nextcloud.py](muga/nextcloud.py)).
@@ -66,6 +70,21 @@ configure yourself:
 - If you enter an `http://` URL, the app warns you that credentials and
   photos would travel unencrypted and requires a second confirmation before
   connecting ([muga/settings_window.py:410-426](muga/settings_window.py#L410-L426)).
+
+### Video links
+
+When a link is handed to Muga (from a browser, a chat, `muga <link>`), Muga
+plays the video behind it ([muga/web_video.py](muga/web_video.py)):
+
+- A link straight to a video file is fetched from that server.
+- Any other link goes to `yt-dlp`, if installed, which asks the site for the
+  video's streams; Muga then reads the first 64 KiB of each stream to find its
+  index, and plays the streams from the site's servers.
+- The site sees what any player would show it: your IP address, the
+  requests for the video, and the user agent yt-dlp names for it. No account,
+  cookie or token of yours is sent; Muga does not log in anywhere.
+- Nothing is requested before you open a link, nothing after you close the
+  video, and the link is not stored.
 
 There is no auto-update check, no usage ping, no error reporting.
 
@@ -174,6 +193,8 @@ Muga depends on these libraries at runtime (see [pyproject.toml](pyproject.toml)
 - Pillow — image decoding/encoding
 - pycairo, PyGObject — GTK 4 / libadwaita bindings
 - defusedxml — hardened XML parser for WebDAV responses
+- yt-dlp (optional, a separate program) — finds the streams behind a video link
+  you open; it talks only to that link's site
 
 None of them call home. None of them are loaded with Muga-specific
 telemetry hooks.
