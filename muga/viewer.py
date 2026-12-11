@@ -290,6 +290,13 @@ class ViewerWindow(Adw.ApplicationWindow):
         self.edit_button.set_visible(False)
         header.pack_end(self.edit_button)
 
+        # Web videos only: saves the video into the Videos folder
+        self.download_button = Gtk.Button.new_from_icon_name("folder-download-symbolic")
+        self.download_button.set_tooltip_text(parent._("Download"))
+        self.download_button.connect("clicked", self._on_download_clicked)
+        self.download_button.set_visible(False)
+        header.pack_end(self.download_button)
+
         self.rotate_button = Gtk.Button.new_from_icon_name("object-rotate-right-symbolic")
         self.rotate_button.set_tooltip_text(parent._("Rotate clockwise"))
         self.rotate_button.connect("clicked", lambda _b: self._rotate_by_step(1))
@@ -596,6 +603,7 @@ class ViewerWindow(Adw.ApplicationWindow):
             self._show_local_image(item.path)
 
     def _set_view_actions_visible(self, visible: bool) -> None:
+        self.download_button.set_visible(False)
         self.delete_button.set_visible(visible)
         self.info_button.set_visible(visible)
         self.edit_button.set_visible(visible and _PIL_OK and not self._current_is_video)
@@ -630,6 +638,8 @@ class ViewerWindow(Adw.ApplicationWindow):
         """
         self._current_is_video = True
         self._set_view_actions_visible(False)
+        self.download_button.set_visible(True)
+        self.download_button.set_sensitive(True)
         self._apply_chrome_visibility()
         spinner = Gtk.Spinner()
         spinner.start()
@@ -699,6 +709,14 @@ class ViewerWindow(Adw.ApplicationWindow):
         self.stack.add_child(lbl)
         # Nothing to watch: the way out has to be visible
         self._set_chrome_visible(True)
+
+    def _on_download_clicked(self, _button: Gtk.Button) -> None:
+        item = self.items[self.index]
+        started = self.parent_window.download_web_video(item.path)
+        # One download per link; the gallery says how far it is and when it is done
+        self.download_button.set_sensitive(False)
+        if not started:
+            self.parent_window._set_status(self.parent_window._("This video is already downloading."))
 
     def _clear_stack(self) -> None:
         child = self.stack.get_first_child()

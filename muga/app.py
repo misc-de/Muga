@@ -1601,6 +1601,63 @@ class GalleryWindow(
             viewer.standalone = True
         viewer.present()
 
+    def download_web_video(self, url: str) -> bool:
+        """Save the video behind a link in the Videos folder, in the background.
+
+        The download belongs to the gallery, not to the viewer: closing the
+        video does not stop it, and the app stays until it is done. A system
+        notification says when it is (the gallery may never have been shown).
+        False when that link is already downloading.
+        """
+        downloads = self.__dict__.setdefault("_web_downloads", set())
+        if url in downloads:
+            return False
+        downloads.add(url)
+        from .config import default_path
+        folder = Path(self.settings.videos_dir or default_path("videos")).expanduser()
+        app = self.get_application()
+        if app is not None:
+            app.hold()
+        self._set_status(self._("Downloading video…"))
+
+        def progress(percent: float) -> None:
+            idle_once(self._download_progress, url, percent)
+
+        def worker() -> None:
+            from .web_video import WebVideoError, download
+            try:
+                result: object = download(url, folder, progress=progress)
+            except WebVideoError as err:
+                LOGGER.info("Download of %s failed: %s", url, err)
+                result = err
+            idle_once(self._download_done, url, result)
+
+        threading.Thread(target=worker, daemon=True).start()
+        return True
+
+    def _download_progress(self, url: str, percent: float) -> None:
+        if url in getattr(self, "_web_downloads", ()):
+            self._set_status(f"{self._('Downloading video…')} {int(percent)} %")
+
+    def _download_done(self, url: str, result: object) -> None:
+        self.__dict__.setdefault("_web_downloads", set()).discard(url)
+        app = self.get_application()
+        if isinstance(result, Path):
+            title, body = self._("Video downloaded"), result.name
+            self._set_status("")
+        else:
+            title = self._("Download failed")
+            if getattr(result, "missing_tool", False):
+                body = self._("Playing videos from websites needs yt-dlp.")
+            else:
+                body = str(result)
+            self._set_status(title)
+        if app is not None:
+            note = Gio.Notification.new(title)
+            note.set_body(body)
+            app.send_notification(f"download-{abs(hash(url))}", note)
+            app.release()
+
     def open_web_video(self, url: str) -> None:
         """Play a link handed over by the desktop or a browser.
 

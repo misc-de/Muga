@@ -719,3 +719,173 @@ def test_decoders_are_told_what_the_sink_shows_and_parsers_are_left_alone(silent
         assert not ask(None, None, None, Gst.Query.new_position(Gst.Format.TIME))
     finally:
         stream.close()
+
+
+# -- downloading ------------------------------------------------------------------------------
+
+class _Proc:
+    def __init__(self, lines, code=0):
+        self.stdout = iter(line + "\n" for line in lines)
+        self.code = code
+
+    def wait(self):
+        return self.code
+
+
+def _spawner(lines, code=0, calls=None):
+    def spawn(args, **kwargs):
+        if calls is not None:
+            calls.append((args, kwargs))
+        return _Proc(lines, code)
+    return spawn
+
+
+def _tools(*present):
+    return lambda name: f"/usr/bin/{name}" if name in present else None
+
+
+def test_a_download_follows_yt_dlp_s_progress_into_the_folder(tmp_path):
+    calls, seen = [], []
+    target = tmp_path / "Videos" / "new"
+    lines = ["[youtube] abc: Downloading webpage", "muga-progress:   2.5%", "muga-progress: 100.0%",
+             "muga-progress: 104.2%", f"muga-file:{target}/Clip [abc].mp4"]
+    saved = web_video.download(PAGE, target, progress=seen.append,
+                               spawn=_spawner(lines, calls=calls), which=_tools("yt-dlp", "ffmpeg"))
+    assert saved == target / "Clip [abc].mp4"
+    assert seen == [2.5, 100.0, 100.0]
+    assert target.is_dir()
+    args, kwargs = calls[0]
+    assert args[args.index("--format") + 1] == FORMAT
+    assert args[args.index("--paths") + 1] == str(target)
+    assert args[args.index("--output") + 1] == web_video.DOWNLOAD_NAME
+    assert "--no-simulate" in args and "--progress" in args
+    assert args[-2:] == ["--", PAGE]
+    # One stream for both: nothing can wait on a full stderr pipe
+    assert kwargs["stderr"] == subprocess.STDOUT
+
+
+def test_without_ffmpeg_one_file_with_picture_and_sound_is_taken(tmp_path):
+    calls = []
+    web_video.download(PAGE, tmp_path, spawn=_spawner([f"muga-file:{tmp_path}/a.mp4"], calls=calls),
+                       which=_tools("yt-dlp"))
+    args = calls[0][0]
+    assert args[args.index("--format") + 1] == web_video.SINGLE_FILE_FORMAT
+    assert "+" not in web_video.SINGLE_FILE_FORMAT
+
+
+@pytest.mark.parametrize("lines, code, message", [
+    (["ERROR: [youtube] abc: Video unavailable"], 1, "Video unavailable"),
+    ([], 2, "yt-dlp failed (2)"),
+    (["muga-progress: 50%"], 0, "yt-dlp failed (0)"),   # ended without a file
+])
+def test_a_download_that_fails_says_why(tmp_path, lines, code, message):
+    with pytest.raises(WebVideoError, match=re.escape(message)):
+        web_video.download(PAGE, tmp_path, spawn=_spawner(lines, code), which=_tools("yt-dlp"))
+
+
+def test_a_download_needs_a_link_and_yt_dlp(tmp_path):
+    with pytest.raises(WebVideoError):
+        web_video.download("/home/user/a.mp4", tmp_path)
+    with pytest.raises(WebVideoError) as err:
+        web_video.download(PAGE, tmp_path, which=_tools())
+    assert err.value.missing_tool
+
+    def broken(*_args, **_kwargs):
+        raise OSError("exec format error")
+    with pytest.raises(WebVideoError, match="could not run"):
+        web_video.download(PAGE, tmp_path, spawn=broken, which=_tools("yt-dlp"))
+
+
+class _App:
+    def __init__(self):
+        self.holds, self.notes = 0, []
+
+    def hold(self):
+        self.holds += 1
+
+    def release(self):
+        self.holds -= 1
+
+    def send_notification(self, note_id, note):
+        self.notes.append((note_id, note))
+
+
+def _gallery(tmp_path, app):
+    status = []
+    gallery = SimpleNamespace(
+        settings=SimpleNamespace(videos_dir=str(tmp_path / "Videos")),
+        get_application=lambda: app, _=lambda s: s, _set_status=status.append)
+    for name in ("_download_progress", "_download_done"):
+        setattr(gallery, name, getattr(app_module.GalleryWindow, name).__get__(gallery))
+    return gallery, status
+
+
+def test_a_download_runs_for_the_gallery_and_ends_in_a_notification(tmp_path, monkeypatch):
+    monkeypatch.setattr(app_module, "idle_once", lambda fn, *args: fn(*args))
+    notes = []
+    monkeypatch.setattr(app_module.Gio.Notification, "new",
+                        staticmethod(lambda title: SimpleNamespace(title=title, set_body=lambda b: notes.append((title, b)))))
+
+    def fake_download(url, folder, progress):
+        progress(41.7)
+        return folder / "Clip [abc].mp4"
+    monkeypatch.setattr(web_video, "download", fake_download)
+
+    class Thread:
+        def __init__(self, target, daemon):
+            self.target = target
+
+        def start(self):
+            self.target()
+    monkeypatch.setattr(app_module.threading, "Thread", Thread)
+    app = _App()
+    gallery, status = _gallery(tmp_path, app)
+    assert app_module.GalleryWindow.download_web_video(gallery, PAGE)
+    assert status == ["Downloading video…", "Downloading video… 41 %", ""]
+    assert notes == [("Video downloaded", "Clip [abc].mp4")]
+    # The app was held for the download and let go afterwards
+    assert app.holds == 0 and len(app.notes) == 1
+    assert gallery._web_downloads == set()
+
+
+def test_the_same_link_downloads_once_at_a_time(tmp_path, monkeypatch):
+    monkeypatch.setattr(app_module.threading, "Thread", lambda target, daemon: SimpleNamespace(start=lambda: None))
+    app = _App()
+    gallery, _status = _gallery(tmp_path, app)
+    assert app_module.GalleryWindow.download_web_video(gallery, PAGE)
+    assert not app_module.GalleryWindow.download_web_video(gallery, PAGE)
+    assert app.holds == 1
+    # Progress of a download that is no longer running is not shown
+    gallery._web_downloads.clear()
+    gallery._download_progress("https://other.example/", 50.0)
+
+
+@pytest.mark.parametrize("error, body", [
+    (WebVideoError("x", missing_tool=True), "Playing videos from websites needs yt-dlp."),
+    (WebVideoError("ERROR: Video unavailable"), "ERROR: Video unavailable"),
+])
+def test_a_failed_download_says_why(tmp_path, monkeypatch, error, body):
+    notes = []
+    monkeypatch.setattr(app_module.Gio.Notification, "new",
+                        staticmethod(lambda title: SimpleNamespace(title=title, set_body=lambda b: notes.append((title, b)))))
+    app = _App()
+    app.holds = 1
+    gallery, status = _gallery(tmp_path, app)
+    gallery._web_downloads = {PAGE}
+    gallery._download_done(PAGE, error)
+    assert notes == [("Download failed", body)]
+    assert status == ["Download failed"] and app.holds == 0
+
+
+def test_the_download_button_hands_the_link_to_the_gallery():
+    started = []
+    status = []
+    gallery = SimpleNamespace(download_web_video=lambda url: started.append(url) or len(started) == 1,
+                              _set_status=status.append, _=lambda s: s)
+    button = MagicMock()
+    viewer = SimpleNamespace(items=[web_item(PAGE)], index=0, parent_window=gallery, download_button=button)
+    viewer_module.ViewerWindow._on_download_clicked(viewer, None)
+    viewer_module.ViewerWindow._on_download_clicked(viewer, None)
+    assert started == [PAGE, PAGE]
+    button.set_sensitive.assert_called_with(False)
+    assert status == ["This video is already downloading."]

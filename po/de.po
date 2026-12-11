@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Muga 0.3.0\n"
 "Report-Msgid-Bugs-To: https://github.com/misc-de/Muga/issues\n"
-"POT-Creation-Date: 2026-12-11 18:48+0100\n"
+"POT-Creation-Date: 2026-12-11 19:15+0100\n"
 "PO-Revision-Date: 2026-08-21 00:00+0000\n"
 "Last-Translator: Muga contributors\n"
 "Language-Team: German\n"
@@ -29,7 +29,7 @@ msgstr "0 = unbegrenzt"
 msgid "2K"
 msgstr "2K"
 
-#: muga/viewer.py:343
+#: muga/viewer.py:350
 msgid "360° View"
 msgstr "360°-Ansicht"
 
@@ -174,7 +174,7 @@ msgstr "Pinselgröße"
 msgid "Cache"
 msgstr "Zwischenspeicher"
 
-#: muga/camera.py:251 muga/viewer.py:2125 muga/viewer.py:2130
+#: muga/camera.py:251 muga/viewer.py:2143 muga/viewer.py:2148
 msgid "Camera"
 msgstr "Kamera"
 
@@ -212,8 +212,8 @@ msgstr ""
 #: muga/settings_window.py:1552 muga/settings_window.py:1650
 #: muga/settings_window.py:1687 muga/settings_window.py:2017
 #: muga/settings_window.py:2200 muga/settings_window.py:2250
-#: muga/settings_window.py:2419 muga/viewer.py:299 muga/viewer.py:745
-#: muga/viewer.py:1297 muga/viewer.py:2004
+#: muga/settings_window.py:2419 muga/viewer.py:306 muga/viewer.py:763
+#: muga/viewer.py:1315 muga/viewer.py:2022
 msgid "Cancel"
 msgstr "Abbrechen"
 
@@ -279,7 +279,7 @@ msgstr "Übertragungsweg wählen:"
 msgid "Clear cache"
 msgstr "Cache löschen"
 
-#: muga/app.py:471 muga/viewer.py:270 muga/viewer.py:1873
+#: muga/app.py:471 muga/viewer.py:270 muga/viewer.py:1891
 msgid "Close"
 msgstr "Schließen"
 
@@ -291,11 +291,11 @@ msgstr "Verbinden"
 msgid "Connect anyway"
 msgstr "Trotzdem verbinden"
 
-#: muga/viewer.py:746
+#: muga/viewer.py:764
 msgid "Connect once"
 msgstr "Einmalig verbinden"
 
-#: muga/viewer.py:747
+#: muga/viewer.py:765
 msgid "Connect permanently"
 msgstr "Dauerhaft verbinden"
 
@@ -356,7 +356,7 @@ msgstr ""
 "verschoben oder gelöscht, oder die Berechtigung fehlt."
 
 #: muga/gallery_selection.py:453 muga/gallery_selection.py:523
-#: muga/viewer.py:2023
+#: muga/viewer.py:2041
 msgid "Could not complete action"
 msgstr "Aktion konnte nicht ausgeführt werden"
 
@@ -382,7 +382,7 @@ msgstr ""
 "Es konnten nicht alle Dateien gelöscht werden. Bitte Dateirechte und "
 "Datenträger prüfen."
 
-#: muga/viewer.py:859
+#: muga/viewer.py:877
 msgid "Could not load file"
 msgstr "Datei konnte nicht geladen werden"
 
@@ -396,7 +396,7 @@ msgstr ""
 msgid "Could not move the file to trash."
 msgstr "Die Datei konnte nicht in den Papierkorb verschoben werden."
 
-#: muga/viewer.py:1797 muga/viewer.py:1816 muga/viewer.py:1870
+#: muga/viewer.py:1815 muga/viewer.py:1834 muga/viewer.py:1888
 msgid "Could not open editor"
 msgstr "Editor konnte nicht geöffnet werden"
 
@@ -404,11 +404,11 @@ msgstr "Editor konnte nicht geöffnet werden"
 msgid "Could not read frame"
 msgstr "Bild konnte nicht gelesen werden"
 
-#: muga/viewer.py:1947
+#: muga/viewer.py:1965
 msgid "Could not save edited image"
 msgstr "Bearbeitetes Bild konnte nicht gespeichert werden"
 
-#: muga/viewer.py:1075
+#: muga/viewer.py:1093
 msgid "Could not set the background"
 msgstr "Hintergrund konnte nicht festgelegt werden"
 
@@ -450,7 +450,7 @@ msgid "Date (recorded)"
 msgstr "Datum (Aufnahme)"
 
 #: muga/gallery_selection.py:251 muga/settings_window.py:1651
-#: muga/settings_window.py:1688 muga/viewer.py:275 muga/viewer.py:2005
+#: muga/settings_window.py:1688 muga/viewer.py:275 muga/viewer.py:2023
 msgid "Delete"
 msgstr "Löschen"
 
@@ -458,7 +458,7 @@ msgstr "Löschen"
 msgid "Delete failed"
 msgstr "Löschen fehlgeschlagen"
 
-#: muga/viewer.py:2001
+#: muga/viewer.py:2019
 msgid "Delete media?"
 msgstr "Medium löschen?"
 
@@ -470,7 +470,7 @@ msgstr "Ausgewählte löschen"
 msgid "Delete selection?"
 msgstr "Auswahl löschen?"
 
-#: muga/viewer.py:2002
+#: muga/viewer.py:2020
 msgid "Delete this item from the gallery?"
 msgstr "Dieses Element aus der Galerie löschen?"
 
@@ -488,7 +488,7 @@ msgstr "%d/%d Elemente gelöscht (%d fehlgeschlagen)"
 msgid "Deleting %d items…"
 msgstr "Lösche %d Elemente …"
 
-#: muga/app.py:1755
+#: muga/app.py:1812
 msgid "Deleting Photos"
 msgstr "Fotos löschen"
 
@@ -504,11 +504,11 @@ msgstr "Diagnosebericht"
 msgid "Diagnostics"
 msgstr "Diagnose"
 
-#: muga/viewer.py:2121
+#: muga/viewer.py:2139
 msgid "Dimensions"
 msgstr "Abmessungen"
 
-#: muga/viewer.py:1295
+#: muga/viewer.py:1313
 msgid "Discard"
 msgstr "Verwerfen"
 
@@ -537,6 +537,18 @@ msgstr "Nicht vererben"
 msgid "Done"
 msgstr "Fertig"
 
+#: muga/viewer.py:295
+msgid "Download"
+msgstr "Herunterladen"
+
+#: muga/app.py:1649
+msgid "Download failed"
+msgstr "Herunterladen fehlgeschlagen"
+
+#: muga/app.py:1621 muga/app.py:1640
+msgid "Downloading video…"
+msgstr "Video wird heruntergeladen …"
+
 #: muga/camera.py:1118
 msgid "Downstream element has no sink pad"
 msgstr "Das nachgelagerte Element hat keinen Eingang"
@@ -545,7 +557,7 @@ msgstr "Das nachgelagerte Element hat keinen Eingang"
 msgid "Drag to reorder"
 msgstr "Zum Sortieren ziehen"
 
-#: muga/app.py:1731
+#: muga/app.py:1788
 msgid "EXIF Data"
 msgstr "EXIF-Daten"
 
@@ -574,7 +586,7 @@ msgstr "Effekte"
 msgid "Email"
 msgstr "E-Mail"
 
-#: muga/viewer.py:742
+#: muga/viewer.py:760
 msgid "Enable the connection now so the image can be loaded."
 msgstr "Aktiviere jetzt die Verbindung, damit das Bild geladen werden kann."
 
@@ -632,7 +644,7 @@ msgstr "Blitz an"
 msgid "Focus"
 msgstr "Fokus"
 
-#: muga/app.py:821 muga/viewer.py:2081
+#: muga/app.py:821 muga/viewer.py:2099
 msgid "Folder"
 msgstr "Ordner"
 
@@ -657,7 +669,7 @@ msgstr "Ordnernamen dürfen keine Schrägstriche enthalten."
 msgid "Folders"
 msgstr "Ordner"
 
-#: muga/viewer.py:2127 muga/viewer.py:2131
+#: muga/viewer.py:2145 muga/viewer.py:2149
 msgid "GPS"
 msgstr "GPS"
 
@@ -786,7 +798,7 @@ msgstr "Licht an"
 msgid "Load thumbnails only"
 msgstr "Nur Vorschaubilder laden"
 
-#: muga/viewer.py:2090
+#: muga/viewer.py:2108
 msgid "Loading…"
 msgstr "Lädt …"
 
@@ -820,7 +832,7 @@ msgstr ""
 "Nextcloud-Inhalte in die Übersicht einblenden (Vorschaubilder werden bei "
 "Bedarf geladen)"
 
-#: muga/viewer.py:2083
+#: muga/viewer.py:2101
 msgid "Modified"
 msgstr "Geändert"
 
@@ -852,7 +864,7 @@ msgid "Moving %d items…"
 msgstr "Verschiebe %d Elemente …"
 
 #: muga/app.py:822 muga/settings_window.py:1542 muga/settings_window.py:1639
-#: muga/settings_window.py:2351 muga/viewer.py:2080
+#: muga/settings_window.py:2351 muga/viewer.py:2098
 msgid "Name"
 msgstr "Name"
 
@@ -872,7 +884,7 @@ msgstr "Neutral"
 msgid "New folder"
 msgstr "Neuer Ordner"
 
-#: muga/app.py:1776
+#: muga/app.py:1833
 msgid "Nextcloud Integration"
 msgstr "Nextcloud-Anbindung"
 
@@ -884,7 +896,7 @@ msgstr "Nextcloud aktiv"
 msgid "Nextcloud authentication failed"
 msgstr "Nextcloud-Anmeldung fehlgeschlagen"
 
-#: muga/viewer.py:740
+#: muga/viewer.py:758
 msgid "Nextcloud connection disabled"
 msgstr "Nextcloud-Verbindung deaktiviert"
 
@@ -896,7 +908,7 @@ msgstr "Nextcloud-Fehler"
 msgid "Nextcloud password is unavailable."
 msgstr "Das Nextcloud-Passwort ist nicht verfügbar."
 
-#: muga/app.py:1783
+#: muga/app.py:1840
 msgid ""
 "Nextcloud passwords are stored in your system keyring (or local file with "
 "restricted permissions). Ensure your Nextcloud instance uses HTTPS to "
@@ -960,7 +972,7 @@ msgstr "Keine"
 msgid "Not connected"
 msgstr "Nicht verbunden"
 
-#: muga/app.py:1801 muga/settings_window.py:1484
+#: muga/app.py:1858 muga/settings_window.py:1484
 msgid "OK"
 msgstr "OK"
 
@@ -1030,7 +1042,7 @@ msgstr "Fotogröße"
 msgid "Photos folder on Nextcloud"
 msgstr "Foto-Ordner auf Nextcloud"
 
-#: muga/app.py:1738
+#: muga/app.py:1795
 msgid ""
 "Photos often contain sensitive metadata (EXIF data):\n"
 "• Camera make & model\n"
@@ -1061,7 +1073,7 @@ msgstr "Fotos werden in den Papierkorb verschoben."
 msgid "Pillow is outdated — please update it."
 msgstr "Pillow ist veraltet — bitte aktualisieren."
 
-#: muga/viewer.py:688
+#: muga/app.py:1651 muga/viewer.py:698
 msgid "Playing videos from websites needs yt-dlp."
 msgstr "Für Videos von Webseiten wird yt-dlp benötigt."
 
@@ -1082,7 +1094,7 @@ msgstr "Port %d ist bereits belegt. Wähle einen anderen."
 msgid "Position"
 msgstr "Position"
 
-#: muga/app.py:1719
+#: muga/app.py:1776
 msgid "Privacy & Help"
 msgstr "Datenschutz & Hilfe"
 
@@ -1106,7 +1118,7 @@ msgstr "QR-Code gescannt – Zugangsdaten eingetragen ✓"
 msgid "Quality"
 msgstr "Qualität"
 
-#: muga/viewer.py:1811
+#: muga/viewer.py:1829
 msgid "RAW images cannot be edited with the built-in editor"
 msgstr "RAW-Bilder lassen sich mit dem eingebauten Editor nicht bearbeiten"
 
@@ -1127,7 +1139,7 @@ msgstr "Aufnahme fehlgeschlagen: %s"
 msgid "Recording…"
 msgstr "Nimmt auf …"
 
-#: muga/viewer.py:315
+#: muga/viewer.py:322
 msgid "Redo"
 msgstr "Wiederherstellen"
 
@@ -1179,7 +1191,7 @@ msgstr "Neustart erforderlich"
 msgid "Right"
 msgstr "Rechts"
 
-#: muga/viewer.py:294
+#: muga/viewer.py:301
 msgid "Rotate clockwise"
 msgstr "Im Uhrzeigersinn drehen"
 
@@ -1188,16 +1200,16 @@ msgid "Saturation"
 msgstr "Sättigung"
 
 #: muga/settings_window.py:1652 muga/settings_window.py:2018
-#: muga/settings_window.py:2201 muga/settings_window.py:2420 muga/viewer.py:321
-#: muga/viewer.py:1296
+#: muga/settings_window.py:2201 muga/settings_window.py:2420 muga/viewer.py:328
+#: muga/viewer.py:1314
 msgid "Save"
 msgstr "Speichern"
 
-#: muga/viewer.py:1355
+#: muga/viewer.py:1373
 msgid "Save failed"
 msgstr "Speichern fehlgeschlagen"
 
-#: muga/viewer.py:1292
+#: muga/viewer.py:1310
 msgid "Save rotation?"
 msgstr "Rotation speichern?"
 
@@ -1236,11 +1248,11 @@ msgstr "Selbstauslöser: %d Sekunden"
 msgid "Server URL"
 msgstr "Server-URL"
 
-#: muga/viewer.py:349
+#: muga/viewer.py:356
 msgid "Set as Background"
 msgstr "Als Hintergrund festlegen"
 
-#: muga/viewer.py:1077
+#: muga/viewer.py:1095
 msgid "Set as background"
 msgstr "Als Hintergrund festgelegt"
 
@@ -1256,7 +1268,7 @@ msgstr "Verbindung einrichten"
 msgid "Settings"
 msgstr "Einstellungen"
 
-#: muga/viewer.py:334
+#: muga/viewer.py:341
 msgid "Share"
 msgstr "Teilen"
 
@@ -1282,7 +1294,7 @@ msgstr "Anzeigen"
 msgid "Show in Overview"
 msgstr "In Übersicht anzeigen"
 
-#: muga/viewer.py:2082
+#: muga/viewer.py:2100
 msgid "Size"
 msgstr "Größe"
 
@@ -1298,7 +1310,7 @@ msgstr "Sortierung"
 msgid "Source element has no usable output pad"
 msgstr "Das Quellelement hat keinen nutzbaren Ausgang"
 
-#: muga/viewer.py:328 muga/viewer.py:2200
+#: muga/viewer.py:335 muga/viewer.py:2218
 msgid "Start slideshow"
 msgstr "Diaschau starten"
 
@@ -1310,7 +1322,7 @@ msgstr "Std"
 msgid "Sticker"
 msgstr "Sticker"
 
-#: muga/viewer.py:2193
+#: muga/viewer.py:2211
 msgid "Stop slideshow"
 msgstr "Diaschau beenden"
 
@@ -1359,7 +1371,7 @@ msgstr ""
 "Der Ordner oder die Datei existiert nicht auf dem Nextcloud-Server. "
 "Möglicherweise wurde sie gelöscht."
 
-#: muga/viewer.py:1871
+#: muga/viewer.py:1889
 msgid ""
 "The image editor could not start. This may be due to insufficient memory or "
 "unsupported image format."
@@ -1367,7 +1379,7 @@ msgstr ""
 "Der Bildeditor konnte nicht gestartet werden. Möglicherweise fehlt "
 "Arbeitsspeicher oder das Bildformat wird nicht unterstützt."
 
-#: muga/viewer.py:1293
+#: muga/viewer.py:1311
 msgid "The image has been rotated. Save the change?"
 msgstr "Das Bild wurde gedreht. Änderung speichern?"
 
@@ -1384,7 +1396,7 @@ msgstr "Der Medien-Scan ist fehlgeschlagen: %s"
 msgid "The name appears as the entry label in the gallery navigation."
 msgstr "Der Name erscheint als Beschriftung in der Galerie-Navigation."
 
-#: muga/viewer.py:1356
+#: muga/viewer.py:1374
 msgid "The rotation could not be saved. The photo on disk is unchanged."
 msgstr ""
 "Die Drehung konnte nicht gespeichert werden. Das Foto auf der Festplatte ist "
@@ -1415,7 +1427,7 @@ msgstr ""
 msgid "This device only"
 msgstr "Nur dieses Gerät"
 
-#: muga/viewer.py:719
+#: muga/viewer.py:737
 msgid ""
 "This image is stored in your Nextcloud.\n"
 "The connection is currently disabled."
@@ -1423,9 +1435,13 @@ msgstr ""
 "Das Bild liegt in deiner Nextcloud.\n"
 "Die Verbindung ist deaktiviert."
 
-#: muga/viewer.py:690
+#: muga/viewer.py:700
 msgid "This video cannot be played."
 msgstr "Dieses Video kann nicht abgespielt werden."
+
+#: muga/viewer.py:719
+msgid "This video is already downloading."
+msgstr "Dieses Video wird schon heruntergeladen."
 
 #: muga/camera_menus.py:168
 msgid "Time"
@@ -1443,7 +1459,7 @@ msgstr "Token erstellt"
 msgid "Turn the server on or off"
 msgstr "Den Server ein- oder ausschalten"
 
-#: muga/viewer.py:308
+#: muga/viewer.py:315
 msgid "Undo"
 msgstr "Rückgängig"
 
@@ -1484,6 +1500,10 @@ msgstr "Benutzername"
 msgid "Video"
 msgstr "Video"
 
+#: muga/app.py:1646
+msgid "Video downloaded"
+msgstr "Video heruntergeladen"
+
 #: muga/camera.py:2089
 msgid "Video light unavailable"
 msgstr "Videolicht nicht verfügbar"
@@ -1500,7 +1520,7 @@ msgstr "Videoqualität"
 msgid "Videos only"
 msgstr "Nur Videos"
 
-#: muga/app.py:1762
+#: muga/app.py:1819
 msgid ""
 "When you delete photos in Muga, they are moved to trash. They can typically "
 "be recovered from your system trash until it is permanently emptied. For "

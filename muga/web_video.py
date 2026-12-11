@@ -19,13 +19,14 @@ import base64
 import html
 import json
 import logging
+import re
 import struct
 import shutil
 import subprocess
 import threading
 import time
 from dataclasses import dataclass, field
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import Any, Callable
 from urllib.parse import unquote, urlsplit
 from urllib.request import Request, urlopen
@@ -306,6 +307,69 @@ def resolve(
     if not isinstance(info, dict):
         raise WebVideoError("yt-dlp gave no readable answer")
     return as_dash(parse_info(url, info), fetch)
+
+
+# A download without ffmpeg cannot join separate picture and sound: then one
+# stream that carries both, the best up to 1080p.
+SINGLE_FILE_FORMAT = "b[height<=1080][vcodec!^=av01]/b[height<=1080]/b"
+# The name of a downloaded video: its title, cut to fit a file name, and the
+# site's id, so two videos of the same title do not overwrite each other.
+DOWNLOAD_NAME = "%(title).150B [%(id)s].%(ext)s"
+_PROGRESS = re.compile(r"^muga-progress:\s*([\d.]+)%")
+_FILE = "muga-file:"
+
+
+def download_command(tool: str, url: str, folder: Path, can_merge: bool) -> list[str]:
+    """yt-dlp's arguments for one video into folder, with lines Muga reads.
+
+    Progress comes as "muga-progress: 42.0%", the finished file as
+    "muga-file: PATH"; --print alone would only simulate, and keep quiet
+    about the progress without --progress.
+    """
+    return [
+        tool, "--no-playlist", "--no-warnings", "--newline", "--no-simulate", "--progress",
+        "--format", FORMAT if can_merge else SINGLE_FILE_FORMAT,
+        "--paths", str(folder), "--output", DOWNLOAD_NAME,
+        "--progress-template", "download:muga-progress:%(progress._percent_str)s",
+        "--print", f"after_move:{_FILE}%(filepath)s",
+        "--", url,
+    ]
+
+
+def download(
+    url: str,
+    folder: Path,
+    progress: Callable[[float], None] = lambda _percent: None,
+    spawn: Callable[..., Any] = subprocess.Popen,
+    which: Callable[[str], str | None] = shutil.which,
+) -> Path:
+    """Save the video behind a link in folder; the path of the file. Blocks."""
+    if not is_web_url(url):
+        raise WebVideoError("not a web link")
+    tool = which("yt-dlp")
+    if tool is None:
+        raise WebVideoError("yt-dlp is not installed", missing_tool=True)
+    folder.mkdir(parents=True, exist_ok=True)
+    args = download_command(tool, url, folder, can_merge=which("ffmpeg") is not None)
+    try:
+        proc = spawn(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                     stderr=subprocess.STDOUT, text=True, bufsize=1)
+    except OSError as err:
+        raise WebVideoError(f"yt-dlp could not run: {err}") from err
+    saved, last_error = None, ""
+    for line in proc.stdout:
+        line = line.strip()
+        found = _PROGRESS.match(line)
+        if found:
+            progress(min(float(found.group(1)), 100.0))
+        elif line.startswith(_FILE):
+            saved = line[len(_FILE):]
+        elif line.startswith("ERROR:"):
+            last_error = line
+    code = proc.wait()
+    if code != 0 or not saved:
+        raise WebVideoError(last_error or f"yt-dlp failed ({code})")
+    return Path(saved)
 
 
 def _gst() -> Any:

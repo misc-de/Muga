@@ -85,6 +85,10 @@ plays the video behind it ([muga/web_video.py](muga/web_video.py)):
   cookie or token of yours is sent; Muga does not log in anywhere.
 - Nothing is requested before you open a link, nothing after you close the
   video, and the link is not stored.
+- **Download** saves the video into your Videos folder through yt-dlp, from
+  the same site; that download goes on until it is done, also after you
+  close the video. The file is named after the video's title and its id on
+  the site.
 
 There is no auto-update check, no usage ping, no error reporting.
 
