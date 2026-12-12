@@ -9,6 +9,7 @@ gallery.
 from __future__ import annotations
 
 import logging
+import mimetypes
 import os
 from pathlib import Path
 
@@ -23,6 +24,11 @@ OPENED_CATEGORY = "opened"
 # The folder is listed on the main loop and every neighbour costs a stat, so a
 # camera folder of 50k photos only contributes the ones around the opened file.
 _MAX_NEIGHBOURS = 500
+
+# MPEG transport streams (TV recordings, camcorders). Python's MIME table calls
+# .ts a Qt Linguist file; the desktop hands one over because Muga registered for
+# video/mp2t.
+_TRANSPORT_STREAMS = {".ts", ".m2ts", ".mts"}
 
 # Where the document portal says a forwarded file really lives.
 _HOST_PATH_XATTR = "user.document-portal.host-path"
@@ -62,10 +68,25 @@ def _item_for(path: Path, media_type: str) -> MediaItem | None:
     )
 
 
+def _opened_media_type(path: Path) -> str:
+    """Image or video, for a suffix the gallery does not index too.
+
+    The desktop only sends what we registered for, so a suffix we do not know
+    is still worth a try: the viewer reports a file it cannot decode. Whether to
+    try it as a picture or as a video goes by its MIME type (an .ogv or a .ts
+    from a download is a video).
+    """
+    known = media_type_for(path)
+    if known:
+        return known
+    if path.suffix.lower() in _TRANSPORT_STREAMS:
+        return "video"
+    guessed, _encoding = mimetypes.guess_type(path.name, strict=False)
+    return "video" if guessed and guessed.startswith("video/") else "image"
+
+
 def _opened_item(path: Path) -> MediaItem | None:
-    # The desktop only sends what we registered for, so a suffix we do not know
-    # is still worth a try: the viewer reports a file it cannot decode.
-    return _item_for(path, media_type_for(path) or "image")
+    return _item_for(path, _opened_media_type(path))
 
 
 def _with_neighbours(path: Path) -> tuple[list[MediaItem], int]:

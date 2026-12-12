@@ -172,8 +172,15 @@ class GalleryApplication(Adw.Application):
         if "muga.tracer" in sys.modules:
             sys.modules["muga.tracer"].start_heartbeat()
         window = self._gallery_window()
-        paths = [path for path in (file.get_path() for file in files) if path]
-        window.open_files(paths)
+        from .web_video import is_web_url
+        links = [file.get_uri() for file in files if is_web_url(file.get_uri())]
+        paths = [path for path in (file.get_path() for file in files
+                                   if not is_web_url(file.get_uri())) if path]
+        if links:
+            # A link is one video to watch, not a set to swipe through
+            window.open_web_video(links[0])
+        if paths or not links:
+            window.open_files(paths)
 
     def on_window_removed(self, _app: Adw.Application, window: Gtk.Window) -> None:
         """The last viewer of a file from elsewhere takes the hidden gallery along."""
@@ -1590,6 +1597,77 @@ class GalleryWindow(
             return
         from .viewer import ViewerWindow
         viewer = ViewerWindow(self, items, index, self.settings.external_video_player)
+        if not self.get_visible():
+            viewer.standalone = True
+        viewer.present()
+
+    def download_web_video(self, url: str) -> bool:
+        """Save the video behind a link in the Videos folder, in the background.
+
+        The download belongs to the gallery, not to the viewer: closing the
+        video does not stop it, and the app stays until it is done. A system
+        notification says when it is (the gallery may never have been shown).
+        False when that link is already downloading.
+        """
+        downloads = self.__dict__.setdefault("_web_downloads", set())
+        if url in downloads:
+            return False
+        downloads.add(url)
+        from .config import default_path
+        folder = Path(self.settings.videos_dir or default_path("videos")).expanduser()
+        app = self.get_application()
+        if app is not None:
+            app.hold()
+        self._set_status(self._("Downloading video…"))
+
+        def progress(percent: float) -> None:
+            idle_once(self._download_progress, url, percent)
+
+        def worker() -> None:
+            from .web_video import WebVideoError, download
+            try:
+                result: object = download(url, folder, progress=progress)
+            except WebVideoError as err:
+                LOGGER.info("Download of %s failed: %s", url, err)
+                result = err
+            idle_once(self._download_done, url, result)
+
+        threading.Thread(target=worker, daemon=True).start()
+        return True
+
+    def _download_progress(self, url: str, percent: float) -> None:
+        if url in getattr(self, "_web_downloads", ()):
+            self._set_status(f"{self._('Downloading video…')} {int(percent)} %")
+
+    def _download_done(self, url: str, result: object) -> None:
+        self.__dict__.setdefault("_web_downloads", set()).discard(url)
+        app = self.get_application()
+        if isinstance(result, Path):
+            title, body = self._("Video downloaded"), result.name
+            self._set_status("")
+        else:
+            title = self._("Download failed")
+            if getattr(result, "missing_tool", False):
+                body = self._("Playing videos from websites needs yt-dlp.")
+            else:
+                body = str(result)
+            self._set_status(title)
+        if app is not None:
+            note = Gio.Notification.new(title)
+            note.set_body(body)
+            app.send_notification(f"download-{abs(hash(url))}", note)
+            app.release()
+
+    def open_web_video(self, url: str) -> None:
+        """Play a link handed over by the desktop or a browser.
+
+        Like a file from elsewhere: the gallery stays hidden unless it was
+        open, and closing the video ends the app. The external player setting
+        is for files in the gallery; a link always plays here.
+        """
+        from .viewer import ViewerWindow
+        from .web_video import web_item
+        viewer = ViewerWindow(self, [web_item(url)], 0)
         if not self.get_visible():
             viewer.standalone = True
         viewer.present()
