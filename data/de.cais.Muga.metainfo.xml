@@ -68,6 +68,18 @@
   </screenshots>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.5.24" date="2026-12-12">
+      <description>
+        <p>Muga is a video player too: videos opened from the file manager
+        or another app play full screen, with the phone's hardware decoder
+        where there is one.</p>
+        <p>Links to video pages (YouTube, Vimeo, media libraries and more)
+        and to video files play in Muga as well, with seeking. This needs
+        yt-dlp on the system.</p>
+        <p>A web video can be downloaded into the Videos folder. The download
+        carries on in the gallery and says when it is done.</p>
+      </description>
+    </release>
     <release version="0.5.23" date="2026-12-04">
       <description>
         <p>The default folders follow the system language: Bilder on a German
