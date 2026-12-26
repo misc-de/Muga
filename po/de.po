@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Muga 0.3.0\n"
 "Report-Msgid-Bugs-To: https://github.com/misc-de/Muga/issues\n"
-"POT-Creation-Date: 2026-12-11 19:15+0100\n"
+"POT-Creation-Date: 2026-12-26 12:12+0100\n"
 "PO-Revision-Date: 2026-08-21 00:00+0000\n"
 "Last-Translator: Muga contributors\n"
 "Language-Team: German\n"
@@ -21,7 +21,7 @@ msgstr ""
 msgid "%d Nextcloud item(s) skipped (not downloaded locally)."
 msgstr "%d Nextcloud-Element(e) übersprungen (nicht lokal verfügbar)."
 
-#: muga/settings_window.py:277
+#: muga/settings_window.py:292
 msgid "0 = unlimited"
 msgstr "0 = unbegrenzt"
 
@@ -33,7 +33,7 @@ msgstr "2K"
 msgid "360° View"
 msgstr "360°-Ansicht"
 
-#: muga/settings_window.py:1385
+#: muga/settings_window.py:1631
 msgid ""
 "A client authenticates with a token, so the server only starts once there is "
 "one. Add a token first."
@@ -41,7 +41,7 @@ msgstr ""
 "Ein Client meldet sich mit einem Token an — der Server startet also erst, "
 "wenn es eines gibt. Lege zuerst ein Token an."
 
-#: muga/settings_window.py:1193
+#: muga/settings_window.py:1439
 msgid ""
 "A client has to present one of these as a bearer token. Give every client "
 "its own, so a single one can be withdrawn without locking out the rest."
@@ -50,7 +50,7 @@ msgstr ""
 "eigenes, damit du ein einzelnes zurückziehen kannst, ohne die übrigen "
 "auszusperren."
 
-#: muga/settings_window.py:1421
+#: muga/settings_window.py:1667
 msgid ""
 "A client with a token will be able to add files, move them, and delete them "
 "to the trash — anywhere inside your media folders.\n"
@@ -64,32 +64,45 @@ msgstr ""
 "Außerhalb dieser Ordner kann nichts angefasst werden, und Gelöschtes landet "
 "im Papierkorb statt vernichtet zu werden."
 
-#: muga/app.py:1493
+#: muga/app.py:1965
 #, python-format
 msgid "A folder named %s already exists here."
 msgstr "Hier gibt es bereits einen Ordner namens %s."
 
-#: muga/settings_window.py:1191
+#: muga/settings_window.py:1437
 msgid "Access tokens"
 msgstr "Zugriffs-Tokens"
 
-#: muga/editor/view.py:579
+#: muga/online_accounts.py:53
+msgid "Account removed in Settings › Online Accounts"
+msgstr "Konto in Einstellungen › Online-Konten entfernt"
+
+#: muga/editor/view.py:579 muga/nc_folder_chooser.py:301
 msgid "Add"
 msgstr "Hinzufügen"
+
+#: muga/nc_folder_chooser.py:299
+#, python-format
+msgid "Add (%d)"
+msgstr "Hinzufügen (%d)"
+
+#: muga/settings_window.py:222
+msgid "Add Nextcloud folder"
+msgstr "Nextcloud-Ordner hinzufügen"
 
 #: muga/settings_window.py:214
 msgid "Add location"
 msgstr "Ort hinzufügen"
 
-#: muga/settings_window.py:1497
+#: muga/settings_window.py:1743
 msgid "Add one to let a client connect"
 msgstr "Lege eines an, damit sich ein Client verbinden kann"
 
-#: muga/settings_window.py:1210 muga/settings_window.py:1548
+#: muga/settings_window.py:1456 muga/settings_window.py:1794
 msgid "Add token"
 msgstr "Token hinzufügen"
 
-#: muga/settings_window.py:1139
+#: muga/settings_window.py:1385
 msgid "Address"
 msgstr "Adresse"
 
@@ -97,47 +110,47 @@ msgstr "Adresse"
 msgid "Adjust"
 msgstr "Anpassen"
 
-#: muga/settings_window.py:1237
+#: muga/settings_window.py:1483
 msgid "All interfaces"
 msgstr "Alle Schnittstellen"
 
-#: muga/settings_window.py:1727
+#: muga/settings_window.py:1973
 msgid "All other folders combined"
 msgstr "Inhalt aller anderen Ordner"
 
-#: muga/settings_window.py:1428
+#: muga/settings_window.py:1674
 msgid "Allow"
 msgstr "Erlauben"
 
-#: muga/settings_window.py:1180
+#: muga/settings_window.py:1426
 msgid "Allow write access"
 msgstr "Schreibzugriff erlauben"
 
-#: muga/settings_window.py:1419
+#: muga/settings_window.py:1665
 msgid "Allow write access?"
 msgstr "Schreibzugriff erlauben?"
 
-#: muga/app.py:532
+#: muga/app.py:549
 msgid "An error occurred while accessing Nextcloud."
 msgstr "Beim Zugriff auf Nextcloud ist ein Fehler aufgetreten."
 
-#: muga/app.py:501
+#: muga/app.py:518
 msgid "An unexpected error occurred."
 msgstr "Ein unerwarteter Fehler ist aufgetreten."
 
-#: muga/settings_window.py:1328
+#: muga/settings_window.py:1574
 msgid "Anyone on that network who has a token can connect"
 msgstr "Jeder in diesem Netz, der ein Token hat, kann sich verbinden"
 
-#: muga/settings_window.py:666
+#: muga/settings_window.py:711
 msgid "App password"
 msgstr "App-Passwort"
 
-#: muga/settings_window.py:347
+#: muga/settings_window.py:362
 msgid "App version"
 msgstr "App-Version"
 
-#: muga/settings_window.py:221 muga/settings_window.py:224
+#: muga/settings_window.py:236 muga/settings_window.py:239
 msgid "Appearance"
 msgstr "Darstellung"
 
@@ -145,7 +158,7 @@ msgstr "Darstellung"
 msgid "Apply"
 msgstr "Übernehmen"
 
-#: muga/app.py:882
+#: muga/app.py:908
 msgid "Ascending"
 msgstr "Aufsteigend"
 
@@ -154,11 +167,11 @@ msgstr "Aufsteigend"
 msgid "Auto"
 msgstr "Automatisch"
 
-#: muga/app.py:558
+#: muga/app.py:583
 msgid "Back"
 msgstr "Zurück"
 
-#: muga/settings_window.py:2185 muga/settings_window.py:2401
+#: muga/settings_window.py:2486 muga/settings_window.py:2712
 msgid "Both"
 msgstr "Beides"
 
@@ -166,15 +179,19 @@ msgstr "Beides"
 msgid "Brightness"
 msgstr "Helligkeit"
 
+#: muga/settings_window.py:2280
+msgid "Browse"
+msgstr "Durchsuchen"
+
 #: muga/editor/view.py:721
 msgid "Brush size"
 msgstr "Pinselgröße"
 
-#: muga/settings_window.py:270
+#: muga/settings_window.py:285
 msgid "Cache"
 msgstr "Zwischenspeicher"
 
-#: muga/camera.py:251 muga/viewer.py:2143 muga/viewer.py:2148
+#: muga/camera.py:251 muga/viewer.py:2142 muga/viewer.py:2147
 msgid "Camera"
 msgstr "Kamera"
 
@@ -206,26 +223,27 @@ msgstr ""
 "Kamera%s wird von einer anderen App verwendet – bitte schließen und erneut "
 "versuchen."
 
-#: muga/app.py:1436 muga/gallery_selection.py:250 muga/gallery_selection.py:498
-#: muga/settings_window.py:730 muga/settings_window.py:871
-#: muga/settings_window.py:986 muga/settings_window.py:1427
-#: muga/settings_window.py:1552 muga/settings_window.py:1650
-#: muga/settings_window.py:1687 muga/settings_window.py:2017
-#: muga/settings_window.py:2200 muga/settings_window.py:2250
-#: muga/settings_window.py:2419 muga/viewer.py:306 muga/viewer.py:763
-#: muga/viewer.py:1315 muga/viewer.py:2022
+#: muga/app.py:1671 muga/app.py:1908 muga/gallery_selection.py:250
+#: muga/gallery_selection.py:498 muga/settings_window.py:815
+#: muga/settings_window.py:920 muga/settings_window.py:1075
+#: muga/settings_window.py:1232 muga/settings_window.py:1673
+#: muga/settings_window.py:1798 muga/settings_window.py:1896
+#: muga/settings_window.py:1933 muga/settings_window.py:2289
+#: muga/settings_window.py:2501 muga/settings_window.py:2556
+#: muga/settings_window.py:2730 muga/viewer.py:306 muga/viewer.py:763
+#: muga/viewer.py:1316 muga/viewer.py:2021
 msgid "Cancel"
 msgstr "Abbrechen"
 
-#: muga/app.py:621
+#: muga/app.py:646
 msgid "Cancel selection"
 msgstr "Auswahl aufheben"
 
-#: muga/settings_window.py:883
+#: muga/settings_window.py:1087
 msgid "Cancelled"
 msgstr "Abgebrochen"
 
-#: muga/app.py:1419
+#: muga/app.py:1891
 msgid "Cannot create folder"
 msgstr "Ordner kann nicht erstellt werden"
 
@@ -256,18 +274,30 @@ msgstr "Aufnahme nicht verfügbar"
 msgid "Capturing…"
 msgstr "Nimmt auf …"
 
-#: muga/settings_window.py:361 muga/settings_window.py:386
+#: muga/settings_window.py:376 muga/settings_window.py:401
 msgid "Check for updates"
 msgstr "Auf Updates prüfen"
 
-#: muga/settings_window.py:392
+#: muga/settings_window.py:407
 msgid "Checking…"
 msgstr "Prüfe …"
 
+#: muga/nc_folder_chooser.py:297
+msgid "Choose"
+msgstr "Wählen"
+
+#: muga/settings_window.py:2312
+msgid "Choose Folder"
+msgstr "Ordner wählen"
+
+#: muga/nc_folder_chooser.py:186 muga/settings_window.py:727
+msgid "Choose Folders"
+msgstr "Ordner wählen"
+
 #: muga/gallery_selection.py:316 muga/gallery_selection.py:438
-#: muga/settings_window.py:1705 muga/settings_window.py:1875
-#: muga/settings_window.py:1946 muga/settings_window.py:2110
-#: muga/settings_window.py:2128 muga/settings_window.py:2363
+#: muga/settings_window.py:1951 muga/settings_window.py:2136
+#: muga/settings_window.py:2207 muga/settings_window.py:2411
+#: muga/settings_window.py:2429 muga/settings_window.py:2674
 msgid "Choose folder"
 msgstr "Ordner wählen"
 
@@ -275,19 +305,19 @@ msgstr "Ordner wählen"
 msgid "Choose how to share:"
 msgstr "Übertragungsweg wählen:"
 
-#: muga/settings_window.py:283
+#: muga/settings_window.py:298
 msgid "Clear cache"
 msgstr "Cache löschen"
 
-#: muga/app.py:471 muga/viewer.py:270 muga/viewer.py:1891
+#: muga/app.py:488 muga/viewer.py:270 muga/viewer.py:1892
 msgid "Close"
 msgstr "Schließen"
 
-#: muga/settings_window.py:642
+#: muga/settings_window.py:675
 msgid "Connect"
 msgstr "Verbinden"
 
-#: muga/settings_window.py:872
+#: muga/settings_window.py:1076
 msgid "Connect anyway"
 msgstr "Trotzdem verbinden"
 
@@ -299,19 +329,23 @@ msgstr "Einmalig verbinden"
 msgid "Connect permanently"
 msgstr "Dauerhaft verbinden"
 
-#: muga/settings_window.py:624
+#: muga/settings_window.py:657
 msgid "Connect to your Nextcloud"
 msgstr "Mit deiner Nextcloud verbinden"
 
-#: muga/settings_window.py:836
+#: muga/settings_window.py:1037
 msgid "Connected ✓"
 msgstr "Verbunden ✓"
 
-#: muga/settings_window.py:904
+#: muga/settings_window.py:1095 muga/settings_window.py:1139
 msgid "Connecting…"
 msgstr "Verbinde…"
 
-#: muga/app.py:525 muga/settings_window.py:940
+#: muga/settings_window.py:887
+msgid "Connection"
+msgstr "Verbindung"
+
+#: muga/app.py:542 muga/settings_window.py:1186
 msgid "Connection failed"
 msgstr "Verbindung fehlgeschlagen"
 
@@ -323,31 +357,31 @@ msgstr "Kontrast"
 msgid "Controls reset"
 msgstr "Einstellungen zurückgesetzt"
 
-#: muga/settings_window.py:496 muga/settings_window.py:1626
+#: muga/settings_window.py:511 muga/settings_window.py:1872
 msgid "Copied"
 msgstr "Kopiert"
 
-#: muga/settings_window.py:317 muga/settings_window.py:497
-#: muga/settings_window.py:1142
+#: muga/settings_window.py:332 muga/settings_window.py:512
+#: muga/settings_window.py:1388
 msgid "Copy"
 msgstr "Kopieren"
 
-#: muga/settings_window.py:308
+#: muga/settings_window.py:323
 msgid "Copy this when reporting camera, Nextcloud, or media-scan issues."
 msgstr ""
 "Beim Melden von Kamera-, Nextcloud- oder Medien-Scan-Problemen kopieren."
 
-#: muga/settings_window.py:1511 muga/settings_window.py:1600
-#: muga/settings_window.py:1630
+#: muga/settings_window.py:1757 muga/settings_window.py:1846
+#: muga/settings_window.py:1876
 msgid "Copy token"
 msgstr "Token kopieren"
 
-#: muga/app.py:495
+#: muga/app.py:512
 msgid "Could not access the file due to a system error."
 msgstr ""
 "Auf die Datei konnte wegen eines Systemfehlers nicht zugegriffen werden."
 
-#: muga/app.py:482
+#: muga/app.py:499
 msgid ""
 "Could not access the file. It may have been moved, deleted, or you don't "
 "have permission."
@@ -356,15 +390,15 @@ msgstr ""
 "verschoben oder gelöscht, oder die Berechtigung fehlt."
 
 #: muga/gallery_selection.py:453 muga/gallery_selection.py:523
-#: muga/viewer.py:2041
+#: muga/viewer.py:2040
 msgid "Could not complete action"
 msgstr "Aktion konnte nicht ausgeführt werden"
 
-#: muga/app.py:1292
+#: muga/app.py:1346
 msgid "Could not connect to Nextcloud"
 msgstr "Keine Verbindung zu Nextcloud"
 
-#: muga/app.py:526
+#: muga/app.py:543
 msgid ""
 "Could not connect to Nextcloud. Check your internet connection and server "
 "URL."
@@ -372,7 +406,7 @@ msgstr ""
 "Keine Verbindung zu Nextcloud. Bitte Internetverbindung und Server-URL "
 "prüfen."
 
-#: muga/app.py:1498 muga/app.py:1538
+#: muga/app.py:1970 muga/app.py:2012
 msgid "Could not create folder"
 msgstr "Ordner konnte nicht erstellt werden"
 
@@ -382,7 +416,11 @@ msgstr ""
 "Es konnten nicht alle Dateien gelöscht werden. Bitte Dateirechte und "
 "Datenträger prüfen."
 
-#: muga/viewer.py:877
+#: muga/nc_folder_chooser.py:40
+msgid "Could not list the folders on the server"
+msgstr "Die Ordner auf dem Server konnten nicht aufgelistet werden"
+
+#: muga/viewer.py:878
 msgid "Could not load file"
 msgstr "Datei konnte nicht geladen werden"
 
@@ -396,19 +434,23 @@ msgstr ""
 msgid "Could not move the file to trash."
 msgstr "Die Datei konnte nicht in den Papierkorb verschoben werden."
 
-#: muga/viewer.py:1815 muga/viewer.py:1834 muga/viewer.py:1888
+#: muga/viewer.py:1816 muga/viewer.py:1835 muga/viewer.py:1889
 msgid "Could not open editor"
 msgstr "Editor konnte nicht geöffnet werden"
+
+#: muga/nc_folder_chooser.py:39
+msgid "Could not reach the server. Check the connection."
+msgstr "Der Server ist nicht erreichbar. Prüfe die Verbindung."
 
 #: muga/camera_capture_io.py:380
 msgid "Could not read frame"
 msgstr "Bild konnte nicht gelesen werden"
 
-#: muga/viewer.py:1965
+#: muga/viewer.py:1966
 msgid "Could not save edited image"
 msgstr "Bearbeitetes Bild konnte nicht gespeichert werden"
 
-#: muga/viewer.py:1093
+#: muga/viewer.py:1094
 msgid "Could not set the background"
 msgstr "Hintergrund konnte nicht festgelegt werden"
 
@@ -416,20 +458,20 @@ msgstr "Hintergrund konnte nicht festgelegt werden"
 msgid "Could not start camera"
 msgstr "Kamera konnte nicht gestartet werden"
 
-#: muga/settings_window.py:1396
+#: muga/settings_window.py:1642
 msgid "Could not start the MCP server"
 msgstr "MCP-Server konnte nicht gestartet werden"
 
-#: muga/app.py:1437 muga/settings_window.py:1553
+#: muga/app.py:1909 muga/settings_window.py:1799
 msgid "Create"
 msgstr "Erstellen"
 
-#: muga/app.py:1433
+#: muga/app.py:1905
 #, python-format
 msgid "Create a new folder in %s"
 msgstr "Neuen Ordner in %s erstellen"
 
-#: muga/settings_window.py:634
+#: muga/settings_window.py:667 muga/settings_window.py:887
 msgid "Credentials"
 msgstr "Zugangsdaten"
 
@@ -437,20 +479,20 @@ msgstr "Zugangsdaten"
 msgid "Crop"
 msgstr "Zuschneiden"
 
-#: muga/settings_window.py:282
+#: muga/settings_window.py:297
 msgid "Current cache size"
 msgstr "Aktuelle Größe"
 
-#: muga/app.py:820
+#: muga/app.py:846
 msgid "Date (file)"
 msgstr "Datum (Datei)"
 
-#: muga/app.py:819
+#: muga/app.py:845
 msgid "Date (recorded)"
 msgstr "Datum (Aufnahme)"
 
-#: muga/gallery_selection.py:251 muga/settings_window.py:1651
-#: muga/settings_window.py:1688 muga/viewer.py:275 muga/viewer.py:2023
+#: muga/gallery_selection.py:251 muga/settings_window.py:1897
+#: muga/settings_window.py:1934 muga/viewer.py:275 muga/viewer.py:2022
 msgid "Delete"
 msgstr "Löschen"
 
@@ -458,11 +500,11 @@ msgstr "Löschen"
 msgid "Delete failed"
 msgstr "Löschen fehlgeschlagen"
 
-#: muga/viewer.py:2019
+#: muga/viewer.py:2018
 msgid "Delete media?"
 msgstr "Medium löschen?"
 
-#: muga/app.py:599
+#: muga/app.py:624
 msgid "Delete selected"
 msgstr "Ausgewählte löschen"
 
@@ -470,11 +512,11 @@ msgstr "Ausgewählte löschen"
 msgid "Delete selection?"
 msgstr "Auswahl löschen?"
 
-#: muga/viewer.py:2020
+#: muga/viewer.py:2019
 msgid "Delete this item from the gallery?"
 msgstr "Dieses Element aus der Galerie löschen?"
 
-#: muga/settings_window.py:1681
+#: muga/settings_window.py:1927
 msgid "Delete token?"
 msgstr "Token löschen?"
 
@@ -488,39 +530,39 @@ msgstr "%d/%d Elemente gelöscht (%d fehlgeschlagen)"
 msgid "Deleting %d items…"
 msgstr "Lösche %d Elemente …"
 
-#: muga/app.py:1812
+#: muga/app.py:2289
 msgid "Deleting Photos"
 msgstr "Fotos löschen"
 
-#: muga/app.py:882
+#: muga/app.py:908
 msgid "Descending"
 msgstr "Absteigend"
 
-#: muga/settings_window.py:314
+#: muga/settings_window.py:329
 msgid "Diagnostic report"
 msgstr "Diagnosebericht"
 
-#: muga/settings_window.py:297 muga/settings_window.py:306
+#: muga/settings_window.py:312 muga/settings_window.py:321
 msgid "Diagnostics"
 msgstr "Diagnose"
 
-#: muga/viewer.py:2139
+#: muga/viewer.py:2138
 msgid "Dimensions"
 msgstr "Abmessungen"
 
-#: muga/viewer.py:1313
+#: muga/viewer.py:1314
 msgid "Discard"
 msgstr "Verwerfen"
 
-#: muga/settings_window.py:649
+#: muga/settings_window.py:682
 msgid "Disconnect"
 msgstr "Trennen"
 
-#: muga/settings_window.py:838 muga/settings_window.py:964
+#: muga/settings_window.py:1039 muga/settings_window.py:1210
 msgid "Disconnected"
 msgstr "Getrennt"
 
-#: muga/settings_window.py:271
+#: muga/settings_window.py:286
 msgid ""
 "Disk cache for thumbnails and downloaded Nextcloud files. When the limit is "
 "reached, the least-recently-used files are deleted first."
@@ -529,11 +571,11 @@ msgstr ""
 "Ist die Grenze erreicht, werden die am längsten unbenutzten Dateien zuerst "
 "gelöscht."
 
-#: muga/settings_window.py:2390
+#: muga/settings_window.py:2701
 msgid "Don't inherit"
 msgstr "Nicht vererben"
 
-#: muga/settings_window.py:1616
+#: muga/settings_window.py:1862
 msgid "Done"
 msgstr "Fertig"
 
@@ -541,11 +583,11 @@ msgstr "Fertig"
 msgid "Download"
 msgstr "Herunterladen"
 
-#: muga/app.py:1649
+#: muga/app.py:2123
 msgid "Download failed"
 msgstr "Herunterladen fehlgeschlagen"
 
-#: muga/app.py:1621 muga/app.py:1640
+#: muga/app.py:2095 muga/app.py:2114
 msgid "Downloading video…"
 msgstr "Video wird heruntergeladen …"
 
@@ -553,11 +595,11 @@ msgstr "Video wird heruntergeladen …"
 msgid "Downstream element has no sink pad"
 msgstr "Das nachgelagerte Element hat keinen Eingang"
 
-#: muga/settings_window.py:1821
+#: muga/settings_window.py:2080
 msgid "Drag to reorder"
 msgstr "Zum Sortieren ziehen"
 
-#: muga/app.py:1788
+#: muga/app.py:2265
 msgid "EXIF Data"
 msgstr "EXIF-Daten"
 
@@ -565,16 +607,17 @@ msgstr "EXIF-Daten"
 msgid "Eco"
 msgstr "Eco"
 
-#: muga/settings_window.py:1518 muga/settings_window.py:1845
-#: muga/settings_window.py:1881 muga/settings_window.py:1885 muga/viewer.py:288
+#: muga/settings_window.py:1764 muga/settings_window.py:2107
+#: muga/settings_window.py:2142 muga/settings_window.py:2146 muga/viewer.py:288
 msgid "Edit"
 msgstr "Bearbeiten"
 
-#: muga/settings_window.py:2180 muga/settings_window.py:2347
+#: muga/settings_window.py:2271 muga/settings_window.py:2481
+#: muga/settings_window.py:2658
 msgid "Edit folder"
 msgstr "Ordner bearbeiten"
 
-#: muga/settings_window.py:1646
+#: muga/settings_window.py:1892
 msgid "Edit token"
 msgstr "Token bearbeiten"
 
@@ -590,11 +633,11 @@ msgstr "E-Mail"
 msgid "Enable the connection now so the image can be loaded."
 msgstr "Aktiviere jetzt die Verbindung, damit das Bild geladen werden kann."
 
-#: muga/settings_window.py:614
+#: muga/settings_window.py:647
 msgid "Enables or disables all Nextcloud functions"
 msgstr "Aktiviert oder deaktiviert alle Nextcloud-Funktionen"
 
-#: muga/app.py:500
+#: muga/app.py:517
 msgid "Error"
 msgstr "Fehler"
 
@@ -602,7 +645,7 @@ msgstr "Fehler"
 msgid "Exposure"
 msgstr "Belichtung"
 
-#: muga/settings_window.py:263
+#: muga/settings_window.py:278
 msgid "External player command"
 msgstr "Externer Player-Befehl"
 
@@ -620,13 +663,17 @@ msgstr "Speichern fehlgeschlagen: %s"
 msgid "Failed to save: too many collisions"
 msgstr "Speichern fehlgeschlagen: zu viele Namenskonflikte"
 
-#: muga/app.py:481
+#: muga/app.py:498
 msgid "File not found"
 msgstr "Datei nicht gefunden"
 
-#: muga/app.py:631
+#: muga/app.py:656
 msgid "Filename, date, month, EXIF…"
 msgstr "Dateiname, Datum, Monat, EXIF…"
+
+#: muga/online_accounts.py:54
+msgid "Files switched off in Settings › Online Accounts"
+msgstr "„Dateien“ ist in Einstellungen › Online-Konten ausgeschaltet"
 
 #: muga/editor/view.py:217
 msgid "Filter"
@@ -644,36 +691,45 @@ msgstr "Blitz an"
 msgid "Focus"
 msgstr "Fokus"
 
-#: muga/app.py:821 muga/viewer.py:2099
+#: muga/app.py:847 muga/viewer.py:2098
 msgid "Folder"
 msgstr "Ordner"
 
-#: muga/app.py:463
+#: muga/app.py:480
 #, python-format
 msgid "Folder %s not found"
 msgstr "Ordner %s nicht gefunden"
 
-#: muga/app.py:1492
+#: muga/app.py:1964
 msgid "Folder exists"
 msgstr "Ordner existiert bereits"
 
-#: muga/app.py:1425
+#: muga/app.py:1897
 msgid "Folder name"
 msgstr "Ordnername"
 
-#: muga/app.py:1471
+#: muga/app.py:1943
 msgid "Folder names cannot contain slashes."
 msgstr "Ordnernamen dürfen keine Schrägstriche enthalten."
 
-#: muga/settings_window.py:184 muga/settings_window.py:189
+#: muga/settings_window.py:185 muga/settings_window.py:190
+#: muga/settings_window.py:724
 msgid "Folders"
 msgstr "Ordner"
 
-#: muga/viewer.py:2145 muga/viewer.py:2149
+#: muga/settings_window.py:726
+msgid "Folders in the gallery"
+msgstr "Ordner in der Galerie"
+
+#: muga/settings_window.py:619
+msgid "From Online Accounts"
+msgstr "Aus den Online-Konten"
+
+#: muga/viewer.py:2144 muga/viewer.py:2148
 msgid "GPS"
 msgstr "GPS"
 
-#: muga/settings_window.py:992
+#: muga/settings_window.py:1238
 msgid ""
 "GStreamer camera support missing.\n"
 "Install: apt install gstreamer1.0-plugins-bad\n"
@@ -691,12 +747,12 @@ msgstr "Verstärkung"
 msgid "Geotagging"
 msgstr "Standortdaten"
 
-#: muga/settings_window.py:1613
+#: muga/settings_window.py:1859
 #, python-format
 msgid "Give this to “%s”. It is the client's password."
 msgstr "Gib dies an „%s“ weiter. Es ist das Passwort des Clients."
 
-#: muga/camera.py:559 muga/settings_window.py:229
+#: muga/camera.py:559 muga/settings_window.py:244
 msgid "Grid"
 msgstr "Raster"
 
@@ -708,7 +764,7 @@ msgstr "HD"
 msgid "Handedness"
 msgstr "Händigkeit"
 
-#: muga/settings_window.py:1854
+#: muga/settings_window.py:2116
 msgid "Hide"
 msgstr "Ausblenden"
 
@@ -716,7 +772,7 @@ msgstr "Ausblenden"
 msgid "High"
 msgstr "Hoch"
 
-#: muga/settings_window.py:725
+#: muga/settings_window.py:909
 msgid ""
 "How would you like to connect to your Nextcloud?\n"
 "\n"
@@ -732,11 +788,11 @@ msgstr ""
 msgid "Image"
 msgstr "Bild"
 
-#: muga/settings_window.py:2185 muga/settings_window.py:2401
+#: muga/settings_window.py:2486 muga/settings_window.py:2712
 msgid "Images only"
 msgstr "Nur Bilder"
 
-#: muga/settings_window.py:315
+#: muga/settings_window.py:330
 msgid "Includes paths, runtime versions, camera plugins, and status flags."
 msgstr "Enthält Pfade, Laufzeitversionen, Kamera-Plugins und Statuswerte."
 
@@ -744,11 +800,11 @@ msgstr "Enthält Pfade, Laufzeitversionen, Kamera-Plugins und Statuswerte."
 msgid "Info"
 msgstr "Info"
 
-#: muga/app.py:1470
+#: muga/app.py:1942
 msgid "Invalid folder name"
 msgstr "Ungültiger Ordnername"
 
-#: muga/settings_window.py:2248
+#: muga/settings_window.py:2553
 msgid ""
 "It will disappear from the gallery navigation. The files on disk are not "
 "deleted."
@@ -756,15 +812,23 @@ msgstr ""
 "Er verschwindet aus der Navigation. Die Dateien auf der Festplatte werden "
 "nicht gelöscht."
 
-#: muga/settings_window.py:372
+#: muga/settings_window.py:2550
+msgid ""
+"It will disappear from the gallery navigation. The folder and its files stay "
+"on the Nextcloud server."
+msgstr ""
+"Er verschwindet aus der Navigation der Galerie. Der Ordner und seine Dateien "
+"bleiben auf dem Nextcloud-Server."
+
+#: muga/settings_window.py:387
 msgid "Last checked: "
 msgstr "Zuletzt geprüft: "
 
-#: muga/settings_window.py:474
+#: muga/settings_window.py:489
 msgid "Later"
 msgstr "Später"
 
-#: muga/settings_window.py:260
+#: muga/settings_window.py:275
 msgid "Leave empty to use built-in playback"
 msgstr "Leer lassen für integrierte Wiedergabe"
 
@@ -772,11 +836,11 @@ msgstr "Leer lassen für integrierte Wiedergabe"
 msgid "Left"
 msgstr "Links"
 
-#: muga/settings_window.py:1181
+#: muga/settings_window.py:1427
 msgid "Lets a client add, move and delete files"
 msgstr "Lässt einen Client Dateien hinzufügen, verschieben und löschen"
 
-#: muga/settings_window.py:1120
+#: muga/settings_window.py:1366
 msgid ""
 "Lets an MCP client — an AI assistant, for instance — search this device's "
 "photo and video index. Read-only: it can look up files, never change, move "
@@ -794,27 +858,31 @@ msgstr "Licht aus"
 msgid "Light on"
 msgstr "Licht an"
 
-#: muga/settings_window.py:684
+#: muga/settings_window.py:738
 msgid "Load thumbnails only"
 msgstr "Nur Vorschaubilder laden"
 
-#: muga/viewer.py:2108
+#: muga/viewer.py:2107
 msgid "Loading…"
 msgstr "Lädt …"
 
-#: muga/settings_window.py:1235
+#: muga/settings_window.py:1481
 msgid "Local network"
 msgstr "Lokales Netz"
 
-#: muga/settings_window.py:1118 muga/settings_window.py:1128
+#: muga/settings_window.py:1364 muga/settings_window.py:1374
 msgid "MCP server"
 msgstr "MCP-Server"
 
-#: muga/settings_window.py:356
+#: muga/app.py:566
+msgid "Manage"
+msgstr "Verwalten"
+
+#: muga/settings_window.py:371
 msgid "Managed by Flatpak"
 msgstr "Über Flatpak verwaltet"
 
-#: muga/settings_window.py:731
+#: muga/settings_window.py:921
 msgid "Manually"
 msgstr "Manuell"
 
@@ -822,17 +890,17 @@ msgstr "Manuell"
 msgid "Max"
 msgstr "Max"
 
-#: muga/settings_window.py:276
+#: muga/settings_window.py:291
 msgid "Maximum cache size (MB)"
 msgstr "Maximale Größe (MB)"
 
-#: muga/settings_window.py:693
+#: muga/settings_window.py:747
 msgid "Merge Nextcloud items into the Overview (thumbnails load on demand)"
 msgstr ""
 "Nextcloud-Inhalte in die Übersicht einblenden (Vorschaubilder werden bei "
 "Bedarf geladen)"
 
-#: muga/viewer.py:2101
+#: muga/viewer.py:2100
 msgid "Modified"
 msgstr "Geändert"
 
@@ -840,7 +908,7 @@ msgstr "Geändert"
 msgid "Move failed"
 msgstr "Verschieben fehlgeschlagen"
 
-#: muga/app.py:606
+#: muga/app.py:631
 msgid "Move selected"
 msgstr "Ausgewählte verschieben"
 
@@ -863,16 +931,46 @@ msgstr "%d Elemente verschoben (%d fehlgeschlagen)"
 msgid "Moving %d items…"
 msgstr "Verschiebe %d Elemente …"
 
-#: muga/app.py:822 muga/settings_window.py:1542 muga/settings_window.py:1639
-#: muga/settings_window.py:2351 muga/viewer.py:2098
+#: muga/app.py:1594
+#, python-format
+msgid ""
+"Muga can use your Nextcloud %s from Settings › Online Accounts. Choose its "
+"folders now?"
+msgstr ""
+"Muga kann deine Nextcloud %s aus Einstellungen › Online-Konten verwenden. "
+"Jetzt ihre Ordner wählen?"
+
+#: muga/app.py:1666
+#, python-format
+msgid ""
+"Muga is connected to %(server)s as %(user)s. Using %(account)s instead "
+"removes the folders of that connection from the gallery. Nothing is deleted "
+"on either server."
+msgstr ""
+"Muga ist mit %(server)s als %(user)s verbunden. Wenn du stattdessen "
+"%(account)s verwendest, verschwinden die Ordner dieser Verbindung aus der "
+"Galerie. Auf keinem der Server wird etwas gelöscht."
+
+#: muga/settings_window.py:810
+msgid ""
+"Muga stops using this account and its folders leave the gallery. The account "
+"stays in Settings › Online Accounts, and nothing on the server is changed."
+msgstr ""
+"Muga verwendet dieses Konto nicht mehr und seine Ordner verschwinden aus der "
+"Galerie. Das Konto bleibt in Einstellungen › Online-Konten erhalten, auf dem "
+"Server wird nichts verändert."
+
+#: muga/app.py:848 muga/settings_window.py:1788 muga/settings_window.py:1885
+#: muga/settings_window.py:2274 muga/settings_window.py:2662
+#: muga/viewer.py:2097
 msgid "Name"
 msgstr "Name"
 
-#: muga/settings_window.py:1549
+#: muga/settings_window.py:1795
 msgid "Name it after the client that will use it."
 msgstr "Benenne es nach dem Client, der es verwenden wird."
 
-#: muga/settings_window.py:238
+#: muga/settings_window.py:253
 msgid "Navigation"
 msgstr "Navigation"
 
@@ -880,19 +978,27 @@ msgstr "Navigation"
 msgid "Neutral"
 msgstr "Neutral"
 
-#: muga/app.py:569 muga/app.py:1411 muga/app.py:1432
+#: muga/app.py:594 muga/app.py:1883 muga/app.py:1904
 msgid "New folder"
 msgstr "Neuer Ordner"
 
-#: muga/app.py:1833
+#: muga/app.py:2310
 msgid "Nextcloud Integration"
 msgstr "Nextcloud-Anbindung"
 
-#: muga/settings_window.py:613
+#: muga/settings_window.py:621
+msgid ""
+"Nextcloud accounts set up in Settings › Online Accounts. Muga asks there for "
+"the password whenever it connects and keeps no copy of it."
+msgstr ""
+"Nextcloud-Konten aus Einstellungen › Online-Konten. Muga holt sich dort bei "
+"jeder Verbindung das Passwort und speichert keine Kopie davon."
+
+#: muga/settings_window.py:646
 msgid "Nextcloud active"
 msgstr "Nextcloud aktiv"
 
-#: muga/app.py:509 muga/app.py:1289
+#: muga/app.py:526 muga/app.py:1343
 msgid "Nextcloud authentication failed"
 msgstr "Nextcloud-Anmeldung fehlgeschlagen"
 
@@ -900,15 +1006,11 @@ msgstr "Nextcloud-Anmeldung fehlgeschlagen"
 msgid "Nextcloud connection disabled"
 msgstr "Nextcloud-Verbindung deaktiviert"
 
-#: muga/app.py:531
+#: muga/app.py:548
 msgid "Nextcloud error"
 msgstr "Nextcloud-Fehler"
 
-#: muga/app.py:1509
-msgid "Nextcloud password is unavailable."
-msgstr "Das Nextcloud-Passwort ist nicht verfügbar."
-
-#: muga/app.py:1840
+#: muga/app.py:2317
 msgid ""
 "Nextcloud passwords are stored in your system keyring (or local file with "
 "restricted permissions). Ensure your Nextcloud instance uses HTTPS to "
@@ -918,15 +1020,23 @@ msgstr ""
 "lokalen Datei mit eingeschränkten Rechten). Achte darauf, dass deine "
 "Nextcloud HTTPS verwendet, damit die Übertragung geschützt ist."
 
-#: muga/app.py:515 muga/app.py:1291
+#: muga/app.py:532 muga/app.py:1345
 msgid "Nextcloud path not found"
 msgstr "Nextcloud-Pfad nicht gefunden"
 
-#: muga/app.py:1098
+#: muga/app.py:1598
+msgid "No"
+msgstr "Nein"
+
+#: muga/nc_folder_chooser.py:88
+msgid "No Folders"
+msgstr "Keine Ordner"
+
+#: muga/app.py:1133
 msgid "No Nextcloud password could be read"
 msgstr "Nextcloud-Passwort konnte nicht gelesen werden"
 
-#: muga/settings_window.py:1383
+#: muga/settings_window.py:1629
 msgid "No access token"
 msgstr "Kein Zugriffs-Token"
 
@@ -937,6 +1047,10 @@ msgstr "Keine Kamera gefunden"
 #: muga/camera.py:1039
 msgid "No camera source element available"
 msgstr "Kein Kamera-Quellelement verfügbar"
+
+#: muga/settings_window.py:899
+msgid "No folders chosen yet"
+msgstr "Noch keine Ordner gewählt"
 
 #: muga/editor/view.py:516
 msgid "No frame"
@@ -956,27 +1070,27 @@ msgstr ""
 "Keine Berechtigung für %s. Füge dich der Gruppe „video“ hinzu: sudo usermod "
 "-a -G video $USER"
 
-#: muga/app.py:465
+#: muga/app.py:482
 msgid "No pictures found"
 msgstr "Keine Bilder gefunden"
 
-#: muga/settings_window.py:1496
+#: muga/settings_window.py:1742
 msgid "No tokens yet"
 msgstr "Noch keine Tokens"
 
-#: muga/app.py:818
+#: muga/app.py:844
 msgid "None"
 msgstr "Keine"
 
-#: muga/app.py:1508
+#: muga/app.py:2009
 msgid "Not connected"
 msgstr "Nicht verbunden"
 
-#: muga/app.py:1858 muga/settings_window.py:1484
+#: muga/app.py:2335 muga/settings_window.py:1730
 msgid "OK"
 msgstr "OK"
 
-#: muga/settings_window.py:1172
+#: muga/settings_window.py:1418
 msgid ""
 "Off by default. While off, the server can only read the index — the tools "
 "for adding, moving and deleting are not even offered to a client."
@@ -985,40 +1099,44 @@ msgstr ""
 "die Werkzeuge zum Hinzufügen, Verschieben und Löschen werden einem Client "
 "gar nicht erst angeboten."
 
-#: muga/settings_window.py:1326
+#: muga/online_accounts.py:57
+msgid "Online Accounts is not available"
+msgstr "Online-Konten sind nicht verfügbar"
+
+#: muga/settings_window.py:1572
 msgid "Only clients running on this device can connect"
 msgstr "Nur Clients auf diesem Gerät können sich verbinden"
 
-#: muga/app.py:1412
+#: muga/app.py:1884
 msgid ""
 "Overview combines your other folders — open one to create a folder in it"
 msgstr ""
 "Die Übersicht fasst deine anderen Ordner zusammen — öffne einen, um darin "
 "einen Ordner anzulegen"
 
-#: muga/settings_window.py:2181
+#: muga/settings_window.py:2482
 msgid "Overview shows the combined content of every other folder."
 msgstr "Übersicht zeigt den kombinierten Inhalt aller anderen Ordner."
 
-#: muga/settings_window.py:2392
+#: muga/settings_window.py:2703
 msgid "Parent folders won't include this folder's content during scans."
 msgstr ""
 "Übergeordnete Ordner berücksichtigen den Inhalt dieses Ordners beim Scan "
 "nicht."
 
-#: muga/settings_window.py:2353
+#: muga/settings_window.py:2664
 msgid "Path"
 msgstr "Pfad"
 
-#: muga/settings_window.py:2007
-msgid "Path of the Photos folder on your Nextcloud server."
-msgstr "Pfad des Foto-Ordners auf deinem Nextcloud-Server."
+#: muga/settings_window.py:2276
+msgid "Path on the Nextcloud server"
+msgstr "Pfad auf dem Nextcloud-Server"
 
-#: muga/settings_window.py:680
+#: muga/settings_window.py:734
 msgid "Performance"
 msgstr "Leistung"
 
-#: muga/app.py:487
+#: muga/app.py:504
 msgid "Permission denied"
 msgstr "Zugriff verweigert"
 
@@ -1038,11 +1156,7 @@ msgstr "Fotoqualität"
 msgid "Photo size"
 msgstr "Fotogröße"
 
-#: muga/settings_window.py:2006
-msgid "Photos folder on Nextcloud"
-msgstr "Foto-Ordner auf Nextcloud"
-
-#: muga/app.py:1795
+#: muga/app.py:2272
 msgid ""
 "Photos often contain sensitive metadata (EXIF data):\n"
 "• Camera make & model\n"
@@ -1061,7 +1175,7 @@ msgstr ""
 "Teilen von Fotos im Netz – Metadaten können deinen Aufenthaltsort und "
 "weitere private Details verraten."
 
-#: muga/settings_window.py:232
+#: muga/settings_window.py:247
 msgid "Photos per row"
 msgstr "Fotos pro Zeile"
 
@@ -1069,23 +1183,23 @@ msgstr "Fotos pro Zeile"
 msgid "Photos will be moved to trash."
 msgstr "Fotos werden in den Papierkorb verschoben."
 
-#: muga/app.py:388
+#: muga/app.py:405
 msgid "Pillow is outdated — please update it."
 msgstr "Pillow ist veraltet — bitte aktualisieren."
 
-#: muga/app.py:1651 muga/viewer.py:698
+#: muga/app.py:2125 muga/viewer.py:698
 msgid "Playing videos from websites needs yt-dlp."
 msgstr "Für Videos von Webseiten wird yt-dlp benötigt."
 
-#: muga/settings_window.py:846
+#: muga/settings_window.py:1050
 msgid "Please fill in all fields."
 msgstr "Bitte alle Felder ausfüllen."
 
-#: muga/settings_window.py:1160
+#: muga/settings_window.py:1406
 msgid "Port"
 msgstr "Port"
 
-#: muga/settings_window.py:1397
+#: muga/settings_window.py:1643
 #, python-format
 msgid "Port %d is already in use. Pick another one."
 msgstr "Port %d ist bereits belegt. Wähle einen anderen."
@@ -1094,23 +1208,23 @@ msgstr "Port %d ist bereits belegt. Wähle einen anderen."
 msgid "Position"
 msgstr "Position"
 
-#: muga/app.py:1776
+#: muga/app.py:2253
 msgid "Privacy & Help"
 msgstr "Datenschutz & Hilfe"
 
-#: muga/settings_window.py:1236
+#: muga/settings_window.py:1482
 msgid "Public address"
 msgstr "Öffentliche Adresse"
 
-#: muga/settings_window.py:1085
+#: muga/settings_window.py:1331
 msgid "QR code scan error"
 msgstr "QR-Code-Fehler"
 
-#: muga/settings_window.py:1054
+#: muga/settings_window.py:1300
 msgid "QR code scanned successfully ✓"
 msgstr "QR-Code erfolgreich gescannt ✓"
 
-#: muga/settings_window.py:1051
+#: muga/settings_window.py:1297
 msgid "QR code scanned – credentials entered ✓"
 msgstr "QR-Code gescannt – Zugangsdaten eingetragen ✓"
 
@@ -1118,11 +1232,11 @@ msgstr "QR-Code gescannt – Zugangsdaten eingetragen ✓"
 msgid "Quality"
 msgstr "Qualität"
 
-#: muga/viewer.py:1829
+#: muga/viewer.py:1830
 msgid "RAW images cannot be edited with the built-in editor"
 msgstr "RAW-Bilder lassen sich mit dem eingebauten Editor nicht bearbeiten"
 
-#: muga/settings_window.py:1152
+#: muga/settings_window.py:1398
 msgid "Reachable from"
 msgstr "Erreichbar von"
 
@@ -1143,21 +1257,29 @@ msgstr "Nimmt auf …"
 msgid "Redo"
 msgstr "Wiederherstellen"
 
-#: muga/app.py:553
+#: muga/app.py:578
 msgid "Refresh"
 msgstr "Aktualisieren"
 
-#: muga/settings_window.py:1867 muga/settings_window.py:2251
+#: muga/settings_window.py:2128 muga/settings_window.py:2557
 msgid "Remove"
 msgstr "Entfernen"
 
-#: muga/settings_window.py:2247
+#: muga/settings_window.py:2548
 msgid "Remove this folder?"
 msgstr "Diesen Ordner entfernen?"
 
-#: muga/settings_window.py:1647
+#: muga/settings_window.py:1893
 msgid "Rename this token, or remove it from the server."
 msgstr "Benenne dieses Token um oder entferne es vom Server."
+
+#: muga/app.py:1672
+msgid "Replace"
+msgstr "Ersetzen"
+
+#: muga/app.py:1664
+msgid "Replace the Nextcloud connection?"
+msgstr "Nextcloud-Verbindung ersetzen?"
 
 #: muga/editor/view.py:450 muga/editor/view.py:695
 msgid "Reset"
@@ -1175,15 +1297,15 @@ msgstr "Auf Standard zurücksetzen"
 msgid "Resolution"
 msgstr "Auflösung"
 
-#: muga/settings_window.py:471
+#: muga/settings_window.py:486
 msgid "Restart Muga?"
 msgstr "Muga neu starten?"
 
-#: muga/settings_window.py:475
+#: muga/settings_window.py:490
 msgid "Restart now"
 msgstr "Jetzt neu starten"
 
-#: muga/settings_window.py:455
+#: muga/settings_window.py:470
 msgid "Restart required"
 msgstr "Neustart erforderlich"
 
@@ -1199,17 +1321,17 @@ msgstr "Im Uhrzeigersinn drehen"
 msgid "Saturation"
 msgstr "Sättigung"
 
-#: muga/settings_window.py:1652 muga/settings_window.py:2018
-#: muga/settings_window.py:2201 muga/settings_window.py:2420 muga/viewer.py:328
-#: muga/viewer.py:1314
+#: muga/settings_window.py:1898 muga/settings_window.py:2290
+#: muga/settings_window.py:2502 muga/settings_window.py:2731 muga/viewer.py:328
+#: muga/viewer.py:1315
 msgid "Save"
 msgstr "Speichern"
 
-#: muga/viewer.py:1373
+#: muga/viewer.py:1374
 msgid "Save failed"
 msgstr "Speichern fehlgeschlagen"
 
-#: muga/viewer.py:1310
+#: muga/viewer.py:1311
 msgid "Save rotation?"
 msgstr "Rotation speichern?"
 
@@ -1218,18 +1340,22 @@ msgstr "Rotation speichern?"
 msgid "Saved %s"
 msgstr "%s gespeichert"
 
-#: muga/settings_window.py:669 muga/settings_window.py:732
-#: muga/settings_window.py:978
+#: muga/settings_window.py:714 muga/settings_window.py:922
+#: muga/settings_window.py:1224
 msgid "Scan QR code"
 msgstr "QR-Code scannen"
 
-#: muga/config.py:125
+#: muga/config.py:127
 msgid "Screenshots"
 msgstr "Bildschirmfotos"
 
-#: muga/app.py:565
+#: muga/app.py:590
 msgid "Search"
 msgstr "Suchen"
+
+#: muga/nc_folder_chooser.py:143
+msgid "Select this folder"
+msgstr "Diesen Ordner auswählen"
 
 #: muga/camera.py:565
 msgid "Self-timer"
@@ -1244,7 +1370,7 @@ msgstr "Selbstauslöser aus"
 msgid "Self-timer: %d seconds"
 msgstr "Selbstauslöser: %d Sekunden"
 
-#: muga/settings_window.py:656
+#: muga/settings_window.py:701
 msgid "Server URL"
 msgstr "Server-URL"
 
@@ -1252,19 +1378,19 @@ msgstr "Server-URL"
 msgid "Set as Background"
 msgstr "Als Hintergrund festlegen"
 
-#: muga/viewer.py:1095
+#: muga/viewer.py:1096
 msgid "Set as background"
 msgstr "Als Hintergrund festgelegt"
 
-#: muga/settings_window.py:626
+#: muga/settings_window.py:659
 msgid "Set up"
 msgstr "Einrichten"
 
-#: muga/settings_window.py:623 muga/settings_window.py:723
+#: muga/settings_window.py:656 muga/settings_window.py:907
 msgid "Set up connection"
 msgstr "Verbindung einrichten"
 
-#: muga/app.py:581 muga/camera.py:659 muga/settings_window.py:74
+#: muga/app.py:606 muga/camera.py:659 muga/settings_window.py:75
 msgid "Settings"
 msgstr "Einstellungen"
 
@@ -1281,28 +1407,36 @@ msgstr "%d Bilder teilen"
 msgid "Share image"
 msgstr "Bild teilen"
 
-#: muga/app.py:612
+#: muga/app.py:637
 msgid "Share selected"
 msgstr "Ausgewählte teilen"
 
-#: muga/settings_window.py:1854 muga/settings_window.py:2190
-#: muga/settings_window.py:2406
+#: muga/settings_window.py:2116 muga/settings_window.py:2491
+#: muga/settings_window.py:2717
 msgid "Show"
 msgstr "Anzeigen"
 
-#: muga/settings_window.py:692
+#: muga/settings_window.py:746
 msgid "Show in Overview"
 msgstr "In Übersicht anzeigen"
 
-#: muga/viewer.py:2100
+#: muga/online_accounts.py:55
+msgid "Sign in again in Settings › Online Accounts"
+msgstr "Melde dich in Einstellungen › Online-Konten erneut an"
+
+#: muga/settings_window.py:692
+msgid "Signed in through Settings › Online Accounts"
+msgstr "Angemeldet über Einstellungen › Online-Konten"
+
+#: muga/viewer.py:2099
 msgid "Size"
 msgstr "Größe"
 
-#: muga/settings_window.py:685
+#: muga/settings_window.py:739
 msgid "Skip downloading full files during sync"
 msgstr "Beim Abgleich keine vollständigen Dateien herunterladen"
 
-#: muga/app.py:586
+#: muga/app.py:611
 msgid "Sort"
 msgstr "Sortierung"
 
@@ -1310,7 +1444,7 @@ msgstr "Sortierung"
 msgid "Source element has no usable output pad"
 msgstr "Das Quellelement hat keinen nutzbaren Ausgang"
 
-#: muga/viewer.py:335 muga/viewer.py:2218
+#: muga/viewer.py:335 muga/viewer.py:2217
 msgid "Start slideshow"
 msgstr "Diaschau starten"
 
@@ -1322,7 +1456,7 @@ msgstr "Std"
 msgid "Sticker"
 msgstr "Sticker"
 
-#: muga/viewer.py:2211
+#: muga/viewer.py:2210
 msgid "Stop slideshow"
 msgstr "Diaschau beenden"
 
@@ -1330,7 +1464,7 @@ msgstr "Diaschau beenden"
 msgid "Switch camera"
 msgstr "Kamera wechseln"
 
-#: muga/app.py:494
+#: muga/app.py:511
 msgid "System error"
 msgstr "Systemfehler"
 
@@ -1346,12 +1480,12 @@ msgstr "Textfarbe"
 msgid "Text input…"
 msgstr "Text eingeben…"
 
-#: muga/app.py:1539
+#: muga/app.py:2013
 #, python-format
 msgid "The Nextcloud server rejected the new folder %s."
 msgstr "Der Nextcloud-Server hat den neuen Ordner %s abgelehnt."
 
-#: muga/app.py:510
+#: muga/app.py:527
 msgid ""
 "The app password is incorrect or the account has been revoked. Check "
 "Nextcloud settings."
@@ -1359,11 +1493,11 @@ msgstr ""
 "Das App-Passwort ist falsch oder der Zugang wurde widerrufen. Bitte in den "
 "Nextcloud-Einstellungen prüfen."
 
-#: muga/app.py:1420
+#: muga/app.py:1892
 msgid "The current location is not available."
 msgstr "Der aktuelle Ort ist nicht verfügbar."
 
-#: muga/app.py:516
+#: muga/app.py:533
 msgid ""
 "The folder or file doesn't exist on the Nextcloud server. It may have been "
 "deleted."
@@ -1371,7 +1505,7 @@ msgstr ""
 "Der Ordner oder die Datei existiert nicht auf dem Nextcloud-Server. "
 "Möglicherweise wurde sie gelöscht."
 
-#: muga/viewer.py:1889
+#: muga/viewer.py:1890
 msgid ""
 "The image editor could not start. This may be due to insufficient memory or "
 "unsupported image format."
@@ -1379,30 +1513,34 @@ msgstr ""
 "Der Bildeditor konnte nicht gestartet werden. Möglicherweise fehlt "
 "Arbeitsspeicher oder das Bildformat wird nicht unterstützt."
 
-#: muga/viewer.py:1311
+#: muga/viewer.py:1312
 msgid "The image has been rotated. Save the change?"
 msgstr "Das Bild wurde gedreht. Änderung speichern?"
 
-#: muga/app.py:397
+#: muga/app.py:414
 msgid "The media index was damaged and is being rebuilt."
 msgstr "Der Medienindex war beschädigt und wird neu aufgebaut."
 
-#: muga/app.py:1165
+#: muga/app.py:1219
 #, python-format
 msgid "The media scan failed: %s"
 msgstr "Der Medien-Scan ist fehlgeschlagen: %s"
 
-#: muga/settings_window.py:2348
+#: muga/settings_window.py:2272 muga/settings_window.py:2659
 msgid "The name appears as the entry label in the gallery navigation."
 msgstr "Der Name erscheint als Beschriftung in der Galerie-Navigation."
 
-#: muga/viewer.py:1374
+#: muga/viewer.py:1375
 msgid "The rotation could not be saved. The photo on disk is unchanged."
 msgstr ""
 "Die Drehung konnte nicht gespeichert werden. Das Foto auf der Festplatte ist "
 "unverändert."
 
-#: muga/settings_window.py:865
+#: muga/nc_folder_chooser.py:37
+msgid "The secure connection to the server failed"
+msgstr "Die sichere Verbindung zum Server ist fehlgeschlagen"
+
+#: muga/settings_window.py:1069
 msgid ""
 "The server URL starts with http:// — your password and photos will be "
 "transmitted unencrypted. Anyone on the same network can read them. Use "
@@ -1412,20 +1550,36 @@ msgstr ""
 "werden unverschlüsselt übertragen. Jeder im selben Netzwerk kann sie "
 "mitlesen. Verwende https://, sofern nichts ausdrücklich dagegen spricht."
 
-#: muga/settings_window.py:1400
+#: muga/settings_window.py:1646
 #, python-format
 msgid "The server could not bind to port %d."
 msgstr "Der Server konnte sich nicht an Port %d binden."
 
-#: muga/settings_window.py:472
+#: muga/nc_folder_chooser.py:35
+msgid "The server did not accept the sign-in"
+msgstr "Der Server hat die Anmeldung nicht angenommen"
+
+#: muga/nc_folder_chooser.py:36 muga/online_accounts.py:56
+msgid "The server's certificate is not trusted"
+msgstr "Dem Zertifikat des Servers wird nicht vertraut"
+
+#: muga/settings_window.py:487
 msgid "The update was installed. Restart Muga to use the new version."
 msgstr ""
 "Das Update wurde installiert. Starte Muga neu, um die neue Version zu "
 "verwenden."
 
-#: muga/settings_window.py:1234
+#: muga/nc_folder_chooser.py:89
+msgid "There are no folders in here."
+msgstr "Hier gibt es keine Ordner."
+
+#: muga/settings_window.py:1480
 msgid "This device only"
 msgstr "Nur dieses Gerät"
+
+#: muga/nc_folder_chooser.py:38
+msgid "This folder no longer exists on the server"
+msgstr "Diesen Ordner gibt es auf dem Server nicht mehr"
 
 #: muga/viewer.py:737
 msgid ""
@@ -1447,15 +1601,19 @@ msgstr "Dieses Video wird schon heruntergeladen."
 msgid "Time"
 msgstr "Zeit"
 
-#: muga/settings_window.py:1569
+#: muga/settings_window.py:1815
 msgid "Token"
 msgstr "Token"
 
-#: muga/settings_window.py:1612
+#: muga/settings_window.py:1858
 msgid "Token created"
 msgstr "Token erstellt"
 
-#: muga/settings_window.py:1129
+#: muga/nc_folder_chooser.py:79
+msgid "Try Again"
+msgstr "Erneut versuchen"
+
+#: muga/settings_window.py:1375
 msgid "Turn the server on or off"
 msgstr "Den Server ein- oder ausschalten"
 
@@ -1463,44 +1621,61 @@ msgstr "Den Server ein- oder ausschalten"
 msgid "Undo"
 msgstr "Rückgängig"
 
-#: muga/settings_window.py:863
+#: muga/settings_window.py:1067
 msgid "Unencrypted connection"
 msgstr "Unverschlüsselte Verbindung"
 
-#: muga/app.py:1199
+#: muga/app.py:1253
 msgid "Unknown reason"
 msgstr "Unbekannter Grund"
 
-#: muga/settings_window.py:426
+#: muga/settings_window.py:695 muga/settings_window.py:816
+msgid "Unlink"
+msgstr "Trennen"
+
+#: muga/settings_window.py:808
+msgid "Unlink Nextcloud?"
+msgstr "Nextcloud trennen?"
+
+#: muga/settings_window.py:441
 msgid "Up to date"
 msgstr "Aktuell"
 
-#: muga/settings_window.py:465
+#: muga/settings_window.py:480
 msgid "Update failed"
 msgstr "Update fehlgeschlagen"
 
-#: muga/settings_window.py:417
+#: muga/settings_window.py:432
 #, python-format
 msgid "Update to v%s"
 msgstr "Auf v%s aktualisieren"
 
-#: muga/settings_window.py:345
+#: muga/settings_window.py:360
 msgid "Updates"
 msgstr "Aktualisierungen"
 
-#: muga/settings_window.py:436
+#: muga/settings_window.py:451
 msgid "Updating…"
 msgstr "Aktualisiere …"
 
-#: muga/settings_window.py:661
+#: muga/settings_window.py:918
+#, python-format
+msgid "Use %s"
+msgstr "%s verwenden"
+
+#: muga/app.py:1592
+msgid "Use Nextcloud from Online Accounts?"
+msgstr "Nextcloud aus den Online-Konten nutzen?"
+
+#: muga/settings_window.py:706
 msgid "Username"
 msgstr "Benutzername"
 
-#: muga/settings_window.py:259
+#: muga/settings_window.py:274
 msgid "Video"
 msgstr "Video"
 
-#: muga/app.py:1646
+#: muga/app.py:2120
 msgid "Video downloaded"
 msgstr "Video heruntergeladen"
 
@@ -1516,11 +1691,11 @@ msgstr "Videomodus"
 msgid "Video quality"
 msgstr "Videoqualität"
 
-#: muga/settings_window.py:2185 muga/settings_window.py:2401
+#: muga/settings_window.py:2486 muga/settings_window.py:2712
 msgid "Videos only"
 msgstr "Nur Videos"
 
-#: muga/app.py:1819
+#: muga/app.py:2296
 msgid ""
 "When you delete photos in Muga, they are moved to trash. They can typically "
 "be recovered from your system trash until it is permanently emptied. For "
@@ -1531,11 +1706,11 @@ msgstr ""
 "sicheres Löschen eignen sich spezialisierte Werkzeuge oder verschlüsselter "
 "Speicher."
 
-#: muga/settings_window.py:239
+#: muga/settings_window.py:254
 msgid "Where the category bar is shown around the gallery."
 msgstr "Wo die Kategorieleiste um die Galerie herum erscheint."
 
-#: muga/settings_window.py:2191 muga/settings_window.py:2407
+#: muga/settings_window.py:2492 muga/settings_window.py:2718
 msgid "Which media types appear when this folder is opened."
 msgstr "Welche Medientypen erscheinen, wenn dieser Ordner geöffnet wird."
 
@@ -1543,15 +1718,19 @@ msgstr "Welche Medientypen erscheinen, wenn dieser Ordner geöffnet wird."
 msgid "White balance"
 msgstr "Weißabgleich"
 
-#: muga/settings_window.py:1170
+#: muga/settings_window.py:1416
 msgid "Write access"
 msgstr "Schreibzugriff"
 
-#: muga/app.py:488
+#: muga/app.py:1599
+msgid "Yes"
+msgstr "Ja"
+
+#: muga/app.py:505
 msgid "You don't have permission to access this file."
 msgstr "Du hast keine Berechtigung für diese Datei."
 
-#: muga/app.py:393
+#: muga/app.py:410
 msgid "Your settings could not be read and were reset to defaults."
 msgstr ""
 "Deine Einstellungen konnten nicht gelesen werden und wurden zurückgesetzt."
@@ -1564,11 +1743,11 @@ msgstr "Kamera"
 msgid "selected"
 msgstr "ausgewählt"
 
-#: muga/settings_window.py:1306
+#: muga/settings_window.py:1552
 msgid "unavailable"
 msgstr "nicht verfügbar"
 
-#: muga/settings_window.py:1683
+#: muga/settings_window.py:1929
 #, python-format
 msgid ""
 "“%s” stops working immediately. Any client still using it will be refused "
@@ -1748,6 +1927,10 @@ msgid "Nextcloud"
 msgstr "Nextcloud"
 
 #. Referenced indirectly — passed to _() as a variable.
+msgid "Nextcloud password is unavailable."
+msgstr "Das Nextcloud-Passwort ist nicht verfügbar."
+
+#. Referenced indirectly — passed to _() as a variable.
 msgid "Nextcloud → Settings → Security → App passwords"
 msgstr "Nextcloud → Einstellungen → Sicherheit → App-Passwörter"
 
@@ -1796,12 +1979,20 @@ msgid "Overview folder"
 msgstr "Übersichtsordner"
 
 #. Referenced indirectly — passed to _() as a variable.
+msgid "Path of the Photos folder on your Nextcloud server."
+msgstr "Pfad des Foto-Ordners auf deinem Nextcloud-Server."
+
+#. Referenced indirectly — passed to _() as a variable.
 msgid "Photos"
 msgstr "Fotos"
 
 #. Referenced indirectly — passed to _() as a variable.
 msgid "Photos folder"
 msgstr "Fotoordner"
+
+#. Referenced indirectly — passed to _() as a variable.
+msgid "Photos folder on Nextcloud"
+msgstr "Foto-Ordner auf Nextcloud"
 
 #. Referenced indirectly — passed to _() as a variable.
 msgid "Photos on Nextcloud"

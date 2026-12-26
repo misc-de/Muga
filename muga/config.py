@@ -7,6 +7,8 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .models import NC_CATEGORY, NC_CATEGORY_PREFIX, is_nc_category
+
 LOGGER = logging.getLogger(__name__)
 
 
@@ -225,6 +227,49 @@ def resolve_nav_position(value: str | None, *, desktop: bool) -> str:
     return "left" if desktop else "top"
 
 
+# The settings a change to the Nextcloud connection or its folders can touch.
+# The settings page keeps a copy of the settings; after such a change made
+# from the gallery (an account linked from the question at start, say) it
+# takes these over, or a later save of its copy would undo the change.
+NC_SETTINGS_FIELDS = (
+    "nextcloud_url", "nextcloud_user", "nextcloud_photos_path",
+    "nextcloud_enabled", "nextcloud_session_active",
+    "nextcloud_folders", "nextcloud_folders_migrated",
+    "nextcloud_goa_account_id", "nextcloud_goa_suggested",
+    "media_folder_order", "last_category", "sort_modes",
+)
+
+
+def nc_folder_path(value) -> str:
+    """A Nextcloud folder path as stored: relative, no slashes at the ends,
+    no empty or "." segments. "" for anything that is not a usable path —
+    including "..", which has no business in a path the server resolves."""
+    if not isinstance(value, str):
+        return ""
+    parts = [part for part in value.strip().split("/") if part and part != "."]
+    if any(part == ".." for part in parts):
+        return ""
+    return "/".join(parts)
+
+
+# The label every Nextcloud folder gets when it is added, however many there
+# are; the user can rename each. A brand name, not translated.
+NC_FOLDER_LABEL = "Nextcloud"
+
+
+def nc_folder_label(entry: dict) -> str:
+    """The navigation label of a Nextcloud folder entry.
+
+    An entry without a name (one added before folders were labelled
+    "Nextcloud") keeps showing its folder's own name.
+    """
+    name = (entry.get("name") or "").strip()
+    if name:
+        return name
+    path = entry.get("path") or ""
+    return path.rsplit("/", 1)[-1] or NC_FOLDER_LABEL
+
+
 @dataclass
 class Settings:
     photos_dir: str = field(default_factory=lambda: default_path("photos"))
@@ -371,6 +416,25 @@ class Settings:
     # a manual Disconnect saves False here so the next app launch comes up
     # disconnected (cached items still visible, no network until user reconnects).
     nextcloud_session_active: bool = True
+    # The Nextcloud folders shown in the gallery, one category each:
+    # {"key": "nextcloud" | "nextcloud:<n>", "path": "Photos", "name": ""}.
+    # *path* is relative to the user's files on the server; *name* is its
+    # label: "Nextcloud" when added, whatever the user renamed it to since
+    # ("" = the folder's own name, from before). The first folder of
+    # an install that predates the list keeps the key "nextcloud", so its
+    # index rows stay where they are — see _migrate_nextcloud_folders.
+    # nextcloud_photos_path above is kept equal to that folder's path, so an
+    # older Muga started on the same settings still finds it.
+    nextcloud_folders: list = field(default_factory=list)
+    nextcloud_folders_migrated: bool = False
+    # Set while the connection comes from an account in Settings › Online
+    # Accounts: its id there. nextcloud_url and nextcloud_user then only
+    # repeat what that account said last, for display and for the cached
+    # rows; the password is never stored, it is asked for at each connection.
+    nextcloud_goa_account_id: str = ""
+    # Online Accounts ids Muga has already asked about once, so the question
+    # at start comes one time per account and not at every start.
+    nextcloud_goa_suggested: list = field(default_factory=list)
 
     @staticmethod
     def _quarantine(path: Path, reason: str) -> None:
@@ -433,7 +497,7 @@ class Settings:
     def defaults(cls, *, desktop: bool = False) -> "Settings":
         """Fresh settings for this device: no settings.json, or one that
         could not be used."""
-        settings = cls(folder_defaults_migrated=True)
+        settings = cls(folder_defaults_migrated=True, nextcloud_folders_migrated=True)
         settings.follow_default_dirs(desktop=desktop)
         return settings
 
@@ -482,6 +546,8 @@ class Settings:
                 "Language was following the system by default — defaulting to %r",
                 settings.language,
             )
+            settings.save()
+        if settings._sanitize_nextcloud_folders():
             settings.save()
         folders_changed = False
         if not settings.folder_defaults_migrated:
@@ -637,7 +703,7 @@ class Settings:
             return False
 
     def get_sort_mode(self, category: str, folder: str | None = None) -> str:
-        default = "folder" if category == "nextcloud" else self.sort_mode
+        default = "folder" if is_nc_category(category) else self.sort_mode
         if folder is not None:
             folder_key = f"{category}\x00{folder}"
             if folder_key in self.sort_modes:
@@ -660,9 +726,8 @@ class Settings:
         if self.screenshots_dir:
             cat_map["screenshots"] = ("Screenshots", self.screenshots_dir)
         if self.nextcloud_enabled and self.nextcloud_url and self.nextcloud_user:
-            cat_map["nextcloud"] = (
-                "Nextcloud", self.nextcloud_photos_path or "Photos",
-            )
+            for entry in self.nc_folders():
+                cat_map[entry["key"]] = (nc_folder_label(entry), entry["path"])
         for i, p in enumerate(self.extra_locations):
             custom_name = ""
             if i < len(self.extra_location_names):
@@ -721,6 +786,193 @@ class Settings:
     # ------------------------------------------------------------------
     # Nextcloud helpers
     # ------------------------------------------------------------------
+
+    def _sanitize_nextcloud_folders(self) -> bool:
+        """Bring nextcloud_folders into shape after load. True if it changed.
+
+        Runs the one-shot migration from the single nextcloud_photos_path,
+        then drops whatever a hand edit made unusable: entries that are not
+        objects, empty or duplicate paths, keys that are not Nextcloud keys
+        or are used twice.
+        """
+        changed = False
+        if not self.nextcloud_folders_migrated:
+            self._migrate_nextcloud_folders()
+            changed = True
+        clean: list[dict] = []
+        keys: set[str] = set()
+        paths: set[str] = set()
+        for entry in self.nextcloud_folders:
+            if not isinstance(entry, dict):
+                changed = True
+                continue
+            path = nc_folder_path(entry.get("path"))
+            key = entry.get("key")
+            name = entry.get("name")
+            if not isinstance(name, str):
+                name = ""
+            if (not path or path in paths or not isinstance(key, str)
+                    or not is_nc_category(key) or key in keys):
+                changed = True
+                continue
+            keys.add(key)
+            paths.add(path)
+            item = {"key": key, "path": path, "name": name}
+            if item != entry:
+                changed = True
+            clean.append(item)
+        self.nextcloud_folders = clean
+        suggested = [i for i in self.nextcloud_goa_suggested if isinstance(i, str) and i]
+        if suggested != self.nextcloud_goa_suggested:
+            self.nextcloud_goa_suggested = suggested
+            changed = True
+        return changed
+
+    def _migrate_nextcloud_folders(self) -> None:
+        """Turn the one Nextcloud folder of an older install into the first
+        entry of nextcloud_folders.
+
+        It keeps the key "nextcloud", which is the category its rows, its
+        sort choices and its place in the navigation are stored under — so
+        nothing is scanned again and nothing cached is lost. And it keeps the
+        label "Nextcloud" the tab has always had; the user can rename it like
+        any other folder. An install that never set Nextcloud up gets an
+        empty list.
+        """
+        if not self.nextcloud_folders:
+            self.nextcloud_folders = self._legacy_nc_folders()
+            if self.nextcloud_folders:
+                LOGGER.info("Nextcloud folder %r is now the first of a list",
+                            self.nextcloud_folders[0]["path"])
+        self.nextcloud_folders_migrated = True
+
+    def _legacy_nc_folders(self) -> list[dict]:
+        if not (self.nextcloud_url.strip() and self.nextcloud_user.strip()):
+            return []
+        path = nc_folder_path(self.nextcloud_photos_path) or "Photos"
+        return [{"key": NC_CATEGORY, "path": path, "name": NC_FOLDER_LABEL}]
+
+    def nc_folders(self) -> list[dict]:
+        """The Nextcloud folders, as entries of nextcloud_folders.
+
+        A Settings that has not been through the migration yet — one built
+        from fields rather than loaded — answers as the migration would, from
+        nextcloud_photos_path; load() and every change make it real.
+        """
+        if not self.nextcloud_folders_migrated:
+            return self._legacy_nc_folders()
+        return list(self.nextcloud_folders)
+
+    def _ensure_nc_folders_migrated(self) -> None:
+        if not self.nextcloud_folders_migrated:
+            self._migrate_nextcloud_folders()
+
+    def nc_folder(self, key: str) -> dict | None:
+        for entry in self.nc_folders():
+            if entry["key"] == key:
+                return entry
+        return None
+
+    def _sync_legacy_photos_path(self) -> None:
+        first = self.nc_folder(NC_CATEGORY)
+        if first is not None:
+            self.nextcloud_photos_path = first["path"]
+
+    def add_nc_folders(self, paths: list[str]) -> list[str]:
+        """Add Nextcloud folders by their server path. Returns the new keys.
+
+        Each is labelled "Nextcloud", not after its folder: the tabs read
+        the same until the user renames them. Paths already in the list are
+        skipped. The first free key is the
+        historic "nextcloud", then "nextcloud:1", "nextcloud:2" … — numbers
+        are never reused while a folder holds them, so a removal does not
+        shift the other folders' categories.
+        """
+        self._ensure_nc_folders_migrated()
+        added: list[str] = []
+        existing = {entry["path"] for entry in self.nextcloud_folders}
+        folders = list(self.nextcloud_folders)
+        for raw in paths:
+            path = nc_folder_path(raw)
+            if not path or path in existing:
+                continue
+            key = self._free_nc_key(folders)
+            folders.append({"key": key, "path": path, "name": NC_FOLDER_LABEL})
+            existing.add(path)
+            added.append(key)
+        self.nextcloud_folders = folders
+        if added:
+            order = list(self.media_folder_order or [])
+            order.extend(k for k in added if k not in order)
+            self.media_folder_order = order
+        self._sync_legacy_photos_path()
+        return added
+
+    @staticmethod
+    def _free_nc_key(folders: list[dict]) -> str:
+        used = {entry["key"] for entry in folders}
+        if NC_CATEGORY not in used:
+            return NC_CATEGORY
+        n = 1
+        while f"{NC_CATEGORY_PREFIX}{n}" in used:
+            n += 1
+        return f"{NC_CATEGORY_PREFIX}{n}"
+
+    def update_nc_folder(self, key: str, *, path: str | None = None,
+                         name: str | None = None) -> bool:
+        """Change a folder's server path and/or its label. True if the path
+        changed — the caller then has to drop the folder's old rows."""
+        self._ensure_nc_folders_migrated()
+        path_changed = False
+        folders = []
+        for entry in self.nextcloud_folders:
+            if entry["key"] == key:
+                entry = dict(entry)
+                if path is not None:
+                    clean = nc_folder_path(path)
+                    if clean and clean != entry["path"]:
+                        entry["path"] = clean
+                        path_changed = True
+                if name is not None:
+                    entry["name"] = name.strip()
+            folders.append(entry)
+        self.nextcloud_folders = folders
+        self._sync_legacy_photos_path()
+        return path_changed
+
+    def remove_nc_folder(self, key: str) -> bool:
+        """Drop the folder with *key* from the list, the order and the sort
+        choices. Only the settings: its rows are the caller's to clear."""
+        self._ensure_nc_folders_migrated()
+        folders = [e for e in self.nextcloud_folders if e["key"] != key]
+        if len(folders) == len(self.nextcloud_folders):
+            return False
+        self.nextcloud_folders = folders
+        self.media_folder_order = [k for k in (self.media_folder_order or []) if k != key]
+        self.sort_modes = {
+            k: v for k, v in self.sort_modes.items()
+            if k != key and not k.startswith(key + "\x00")
+        }
+        if self.last_category == key:
+            self.last_category = ""
+        self._sync_legacy_photos_path()
+        return True
+
+    def nc_category_keys(self) -> list[str]:
+        return [entry["key"] for entry in self.nc_folders()]
+
+    def clear_nc_folders(self) -> list[str]:
+        """Forget every Nextcloud folder (a connection that goes away). Returns
+        the keys that were dropped, whose rows the caller then clears."""
+        keys = self.nc_category_keys()
+        self.nextcloud_folders = []
+        self.nextcloud_folders_migrated = True
+        self.media_folder_order = [
+            k for k in (self.media_folder_order or []) if not is_nc_category(k)
+        ]
+        if is_nc_category(self.last_category):
+            self.last_category = ""
+        return keys
 
     @staticmethod
     def _normalize_url(url: str) -> str:

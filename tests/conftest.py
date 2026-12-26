@@ -112,6 +112,64 @@ requires_offscreen_raster = pytest.mark.skipif(
 )
 
 
+@pytest.fixture(autouse=True, scope="session")
+def _no_real_online_accounts():
+    """Keep every test away from the real GNOME Online Accounts service.
+
+    The gallery asks it for Nextcloud accounts once it is on screen, and the
+    settings page as soon as it is built. On a developer's desktop that would
+    read the real accounts — and, through GetPassword, real credentials. Any
+    code path that reaches for the session bus here finds no service instead;
+    tests that want accounts pass a connection to a private bus explicitly.
+
+    Session-wide rather than per test: a discovery thread a window started can
+    outlive the test that built it, and must not find the real bus restored.
+    """
+    try:
+        from muga import online_accounts
+    except ImportError:  # pragma: no cover - gi missing
+        yield
+        return
+
+    def _no_bus():
+        raise online_accounts.GoaUnavailable("tests never use the session bus's Online Accounts")
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(online_accounts, "_session_bus", _no_bus)
+        yield
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _no_real_servers():
+    """No Nextcloud client in a test may reach a real server.
+
+    The client asks the server who is signed in the first time a path under
+    the user's files is needed, so a client built with an example host would
+    otherwise go out to it. Its connections refuse to connect instead — the
+    same as an unreachable server — unless a test fakes them, as it should.
+    """
+    try:
+        from muga.nextcloud import NextcloudClient
+    except ImportError:  # pragma: no cover - gi missing
+        yield
+        return
+
+    real_conn = NextcloudClient._conn
+
+    def guarded(self, *args, **kwargs):
+        conn = real_conn(self, *args, **kwargs)
+
+        def refuse(*_a, **_kw):
+            raise ConnectionRefusedError(f"tests never reach a real server ({conn.host})")
+
+        conn.connect = refuse
+        return conn
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(NextcloudClient, "_conn", guarded)
+        yield
+
+
 def pytest_configure(config) -> None:
     config.addinivalue_line(
         "markers", "requires_display: test constructs real GTK widgets",

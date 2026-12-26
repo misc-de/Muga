@@ -9,7 +9,7 @@ from pathlib import Path
 
 from . import exif
 from .database import Database
-from .models import media_type_for
+from .models import NC_CATEGORY, is_nc_category, media_type_for
 from .thumbnails import Thumbnailer
 
 LOGGER = logging.getLogger(__name__)
@@ -51,9 +51,10 @@ class MediaScanner:
         changed_rows = 0
 
         for category, _label, root_text in categories:
-            if category == "nextcloud":
+            if is_nc_category(category):
                 if nc_client is not None:
-                    self._scan_nextcloud(nc_client, root_text, thumbnail_only=nc_thumbnail_only)
+                    self._scan_nextcloud(nc_client, root_text, thumbnail_only=nc_thumbnail_only,
+                                         category=category)
                     scanned_categories.append(category)
                 continue
             root = Path(root_text).expanduser()
@@ -190,7 +191,7 @@ class MediaScanner:
         excluded = [Path(p).expanduser() for p in (excluded_subtrees or [])]
         out: list[tuple[str, str]] = []
         for category, _label, root_text in categories:
-            if category in ("nextcloud", "pictures") or not root_text:
+            if category == "pictures" or is_nc_category(category) or not root_text:
                 continue
             root = Path(root_text).expanduser()
             if root.is_symlink():
@@ -303,7 +304,8 @@ class MediaScanner:
         LOGGER.info("Dropped vanished file %s from the index", path)
         return True
 
-    def _scan_nextcloud(self, client, photos_path: str, thumbnail_only: bool = True) -> None:
+    def _scan_nextcloud(self, client, photos_path: str, thumbnail_only: bool = True,
+                        category: str = NC_CATEGORY) -> None:
         from .nextcloud import nc_path
         LOGGER.info("Scanning Nextcloud folder %r", photos_path)
         files = client.list_files(photos_path)
@@ -323,7 +325,7 @@ class MediaScanner:
             folder = self._nc_folder(dav, dav_root, photos_path)
             self.database.upsert_remote_media(
                 path=nc_path(dav),
-                category="nextcloud",
+                category=category,
                 media_type=media_type,
                 folder=folder,
                 name=info["name"],
@@ -472,21 +474,21 @@ class MediaScanner:
             return "/"
         return str(rel)
 
-    def scan_nc_structure(self, client, photos_path: str) -> bool:
-        """Scan NC folder structure and store metadata without downloading
-        thumbnails. Returns True iff the NC index actually changed (a file was
-        added/updated, or a stale row pruned) so the caller can skip a
-        re-render when the remote is unchanged."""
+    def scan_nc_structure(self, client, photos_path: str, category: str = NC_CATEGORY) -> bool:
+        """Scan one NC folder's structure into *category* and store metadata
+        without downloading thumbnails. Returns True iff that category's index
+        actually changed (a file was added/updated, or a stale row pruned) so
+        the caller can skip a re-render when the remote is unchanged."""
         from .nextcloud import nc_path
         started = time.time()
-        LOGGER.info("Nextcloud structure scan started for %r", photos_path)
+        LOGGER.info("Nextcloud structure scan started for %r (%s)", photos_path, category)
         try:
             files = client.list_files(photos_path)
         except FileNotFoundError:
-            # Photos folder no longer exists on the server — drop all NC entries.
-            LOGGER.warning("Nextcloud Photos folder %r is gone — pruning all NC entries", photos_path)
-            self.missing_root["nextcloud"] = photos_path
-            removed = self.database.prune_missing(started, ["nextcloud"])
+            # The folder no longer exists on the server — drop its entries.
+            LOGGER.warning("Nextcloud folder %r is gone — pruning its entries", photos_path)
+            self.missing_root[category] = photos_path
+            removed = self.database.prune_missing(started, [category])
             self.database.commit()
             LOGGER.info("Pruned %d stale NC entries (folder vanished)", removed)
             return removed > 0
@@ -499,13 +501,13 @@ class MediaScanner:
             LOGGER.warning("Nextcloud structure scan failed: %s", e)
             raise
         LOGGER.info("Nextcloud: %d Dateien empfangen, schreibe in DB …", len(files))
-        self.missing_root.pop("nextcloud", None)
+        self.missing_root.pop(category, None)
         dav_root = client.dav_root + "/"
         # Same unchanged-file skip as the local scan: re-upserting every NC row
         # on each sync (and firing the FTS triggers) is wasted work when the
         # remote hasn't changed. Compare mtime+size against the stored index;
         # unchanged entries just get a seen_at touch so prune spares them.
-        index = self.database.load_scan_index("nextcloud")
+        index = self.database.load_scan_index(category)
         changed = 0
         skipped = 0
         # Batched upserts: holding the DB lock once per batch (instead of per
@@ -527,14 +529,14 @@ class MediaScanner:
                 skipped += 1
                 touch_batch.append(p)
                 if len(touch_batch) >= _TOUCH_BATCH:
-                    self.database.touch_seen(touch_batch, "nextcloud")
+                    self.database.touch_seen(touch_batch, category)
                     touch_batch = []
                 continue
             folder = self._nc_folder(dav, dav_root, photos_path)
             changed += 1
             batch.append({
                 "path": p,
-                "category": "nextcloud",
+                "category": category,
                 "media_type": media_type,
                 "folder": folder,
                 "name": info["name"],
@@ -555,8 +557,8 @@ class MediaScanner:
         if batch:
             self.database.upsert_remote_media_bulk(batch)
         if touch_batch:
-            self.database.touch_seen(touch_batch, "nextcloud")
-        removed = self.database.prune_missing(started, ["nextcloud"])
+            self.database.touch_seen(touch_batch, category)
+        removed = self.database.prune_missing(started, [category])
         self.database.commit()
         LOGGER.info(
             "Nextcloud structure scan: %d changed, %d unchanged, %d pruned, in %.2fs",
@@ -564,11 +566,12 @@ class MediaScanner:
         )
         return changed > 0 or removed > 0
 
-    def load_nc_folder_thumbs(self, client, folder: str, on_thumb_loaded) -> None:
+    def load_nc_folder_thumbs(self, client, folder: str, on_thumb_loaded,
+                              category: str = NC_CATEGORY) -> None:
         """Download thumbnails only for NC items in *folder* that don't have one yet."""
         from .nextcloud import dav_path_from_nc
         started = time.time()
-        items = self.database.list_media("nextcloud", "newest", folder)
+        items = self.database.list_media(category, "newest", folder)
         missing = 0
         loaded = 0
         for item in items:
@@ -583,7 +586,7 @@ class MediaScanner:
             thumb = client.ensure_thumbnail(dav, remote_mtime=item.mtime)
             if thumb:
                 loaded += 1
-                self.database.set_thumb(item.path, thumb, "nextcloud")
+                self.database.set_thumb(item.path, thumb, category)
                 on_thumb_loaded(item.path, thumb)
         self.database.commit()
         LOGGER.info(

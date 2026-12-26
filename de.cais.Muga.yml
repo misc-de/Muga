@@ -33,6 +33,9 @@ finish-args:
   - --filesystem=xdg-download
   # Nextcloud app password lives in the system keyring, not in a file.
   - --talk-name=org.freedesktop.secrets
+  # Nextcloud accounts from Settings › Online Accounts: Muga lists them and
+  # asks for the password each time it connects, never storing a copy.
+  - --talk-name=org.gnome.OnlineAccounts
   # Optional geotagging.
   - --system-talk-name=org.freedesktop.GeoClue2
 

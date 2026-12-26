@@ -21,9 +21,10 @@ from .camera_torch import TORCH_SYSFS_PATHS
 from .gtk_util import display_is_desktop, idle_once
 from .mcp_tokens import Token, TokenStore
 from .config import (
-    CACHE_DIR, CONFIG_DIR, DATA_DIR, DB_PATH, DEBUG_LOG_PATH, Settings,
-    resolve_nav_position,
+    CACHE_DIR, CONFIG_DIR, DATA_DIR, DB_PATH, DEBUG_LOG_PATH, NC_SETTINGS_FIELDS,
+    NC_FOLDER_LABEL, Settings, nc_folder_label, resolve_nav_position,
 )
+from .models import NC_CATEGORY, is_nc_category
 
 if TYPE_CHECKING:
     from .app import GalleryWindow
@@ -190,8 +191,9 @@ class SettingsPage(Adw.NavigationPage):
         media.add(group)
 
         # Built-in folder specs (the same key used in Settings.categories()).
-        # Built-in folders use a filesystem chooser; "nextcloud" uses an inline
-        # edit dialog because the path is a server-side string, not a local dir.
+        # Built-in folders use a filesystem chooser; Nextcloud folders (see
+        # _row_spec) an edit dialog, because their path is a server-side
+        # string, not a local dir.
         # Titles are intentionally without the word "folder" — keeps them
         # consistent with the category labels used in the gallery nav.
         self._media_folder_specs: dict[str, dict] = {
@@ -199,8 +201,6 @@ class SettingsPage(Adw.NavigationPage):
             "photos":      {"attr": "photos_dir",      "title": "Photos",      "kind": "local"},
             "videos":      {"attr": "videos_dir",      "title": "Videos",      "kind": "local"},
             "screenshots": {"attr": "screenshots_dir", "title": "Screenshots", "kind": "local"},
-            "nextcloud":   {"attr": "nextcloud_photos_path",
-                            "title": "Nextcloud", "kind": "nextcloud"},
         }
         self._media_listbox = Gtk.ListBox()
         self._media_listbox.set_selection_mode(Gtk.SelectionMode.NONE)
@@ -214,9 +214,24 @@ class SettingsPage(Adw.NavigationPage):
             label=self._("Add location"), icon_name="list-add-symbolic",
         )
         add_btn.set_halign(Gtk.Align.START)
-        add_btn.set_margin_top(8)
         add_btn.connect("clicked", self._add_location)
-        group.add(add_btn)
+        # Next to it, while a Nextcloud connection is set up: more folders
+        # from the server, picked by browsing it.
+        self._nc_add_folder_btn = Gtk.Button()
+        self._nc_add_folder_btn.set_child(Adw.ButtonContent(
+            label=self._("Add Nextcloud folder"), icon_name="folder-remote-symbolic",
+        ))
+        self._nc_add_folder_btn.connect("clicked", self._nc_choose_folders)
+        add_box = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE,
+                              column_spacing=8, row_spacing=8, max_children_per_line=2)
+        add_box.set_margin_top(8)
+        add_box.set_halign(Gtk.Align.START)
+        for button in (add_btn, self._nc_add_folder_btn):
+            add_box.append(button)
+            # The flow box only lays the buttons out; one focus stop each.
+            add_box.get_last_child().set_focusable(False)
+        group.add(add_box)
+        self._sync_nc_add_folder_btn()
 
         app = Adw.PreferencesPage(title=self._("Appearance"), icon_name="preferences-desktop-appearance-symbolic")
         app.set_name("appearance")
@@ -533,7 +548,9 @@ class SettingsPage(Adw.NavigationPage):
             f"Session active: {getattr(parent, '_nc_session_active', False)}",
             f"URL set: {bool(s.nextcloud_url)}",
             f"User set: {bool(s.nextcloud_user)}",
-            f"Photos path: {s.nextcloud_photos_path}",
+            f"Through Online Accounts: {bool(s.nextcloud_goa_account_id)}",
+            f"Account problem: {getattr(parent, '_nc_account_problem', '') or '(none)'}",
+            f"Folders: {len(s.nc_folders())}",
             f"Thumbnail-only scan: {s.nextcloud_thumbnail_only}",
             # The red badge without this line was the actual complaint: an icon
             # saying something is wrong, and nothing anywhere saying what.
@@ -595,6 +612,22 @@ class SettingsPage(Adw.NavigationPage):
         page.set_name("nextcloud")
         self._add_page(page)
 
+        # ── From Online Accounts: Nextcloud accounts set up in Settings ──
+        # Filled once Online Accounts has answered (off the main loop);
+        # hidden while there is nothing to offer.
+        self._nc_goa_group = Adw.PreferencesGroup(
+            title=self._("From Online Accounts"),
+            description=self._(
+                "Nextcloud accounts set up in Settings › Online Accounts. "
+                "Muga asks there for the password whenever it connects and "
+                "keeps no copy of it."
+            ),
+        )
+        self._nc_goa_group.set_visible(False)
+        self._nc_goa_rows: list[Gtk.Widget] = []
+        self._nc_goa_accounts: list = list(getattr(self.parent_window, "_goa_accounts", []))
+        page.add(self._nc_goa_group)
+
         # Track whether the user explicitly chose "manual" in the setup dialog —
         # before that, the credentials fields stay hidden so the page just shows
         # the Setup button.
@@ -653,6 +686,18 @@ class SettingsPage(Adw.NavigationPage):
         self._nc_status_row.add_suffix(self._nc_disconnect_btn)
         self._nc_creds_group.add(self._nc_status_row)
 
+        # Shown instead of the three rows below while the connection comes
+        # from an account in Settings › Online Accounts.
+        self._nc_linked_row = Adw.ActionRow(
+            title=self._("Signed in through Settings › Online Accounts"),
+        )
+        self._nc_linked_row.set_subtitle_selectable(True)
+        unlink_btn = Gtk.Button(label=self._("Unlink"))
+        unlink_btn.set_valign(Gtk.Align.CENTER)
+        unlink_btn.connect("clicked", self._nc_confirm_unlink)
+        self._nc_linked_row.add_suffix(unlink_btn)
+        self._nc_creds_group.add(self._nc_linked_row)
+
         self._nc_url_row = Adw.EntryRow(title=self._("Server URL"))
         self._nc_url_row.set_text(self.settings.nextcloud_url)
         self._nc_url_row.set_input_hints(Gtk.InputHints.NO_SPELLCHECK)
@@ -673,8 +718,17 @@ class SettingsPage(Adw.NavigationPage):
         self._nc_pass_row.add_suffix(qr_btn)
         self._nc_creds_group.add(self._nc_pass_row)
 
-        # NB: the Photos folder path lives on the Media folders page now —
-        # editable inline there, draggable for ordering.
+        # ── Folders: which server folders the gallery shows ──
+        # Each one is a tab of its own and is renamed, reordered or removed
+        # on the Folders page like any other location.
+        self._nc_folders_group = Adw.PreferencesGroup(title=self._("Folders"))
+        page.add(self._nc_folders_group)
+        self._nc_folders_row = Adw.ActionRow(title=self._("Folders in the gallery"))
+        choose_btn = Gtk.Button(label=self._("Choose Folders"))
+        choose_btn.set_valign(Gtk.Align.CENTER)
+        choose_btn.connect("clicked", self._nc_choose_folders)
+        self._nc_folders_row.add_suffix(choose_btn)
+        self._nc_folders_group.add(self._nc_folders_row)
 
         # ── Performance ──
         self._nc_perf_group = Adw.PreferencesGroup(title=self._("Performance"))
@@ -698,6 +752,118 @@ class SettingsPage(Adw.NavigationPage):
 
         self._nc_refresh_status()
         self._nc_refresh_layout()
+        self._nc_fill_goa_group()
+        self.parent_window.refresh_goa_accounts(on_done=self._nc_goa_accounts_arrived)
+
+    # ── Nextcloud accounts from Settings › Online Accounts ──
+
+    def _nc_goa_accounts_arrived(self, accounts: list) -> None:
+        if self._closing:
+            return
+        self._nc_goa_accounts = list(accounts)
+        self._nc_fill_goa_group()
+        self._nc_refresh_layout()
+
+    def _nc_offerable_accounts(self) -> list:
+        """The accounts to list: all Nextcloud accounts but the linked one."""
+        linked = self.parent_window.settings.nextcloud_goa_account_id
+        return [a for a in self._nc_goa_accounts if a.id != linked]
+
+    def _nc_fill_goa_group(self) -> None:
+        for row in self._nc_goa_rows:
+            self._nc_goa_group.remove(row)
+        self._nc_goa_rows = []
+        accounts = self._nc_offerable_accounts()
+        for account in accounts:
+            row = Adw.ActionRow(title=account.label)
+            row.set_use_markup(False)
+            problem = account.problem
+            if problem is None:
+                row.set_subtitle(account.server_url)
+                row.set_activatable(True)
+                row.add_suffix(Gtk.Image.new_from_icon_name("go-next-symbolic"))
+                row.connect("activated", self._nc_goa_account_activated, account)
+            else:
+                # Listed so the user sees the account was found, but not to be
+                # picked until it is fixed in Settings.
+                row.set_subtitle(self._(problem))
+                row.set_sensitive(False)
+            self._nc_goa_group.add(row)
+            self._nc_goa_rows.append(row)
+        self._nc_goa_group.set_visible(bool(accounts))
+
+    def _nc_goa_account_activated(self, _row, account) -> None:
+        self.parent_window.choose_goa_folders(account, self)
+
+    def _nc_linked_label(self) -> str:
+        s = self.parent_window.settings
+        for account in self._nc_goa_accounts:
+            if account.id == s.nextcloud_goa_account_id:
+                return account.label
+        host = s.nextcloud_url.split("://", 1)[-1].rstrip("/")
+        return f"{s.nextcloud_user}@{host}" if s.nextcloud_user else host
+
+    def _nc_confirm_unlink(self, _btn: Gtk.Button | None) -> None:
+        dialog = Adw.AlertDialog(
+            heading=self._("Unlink Nextcloud?"),
+            body=self._(
+                "Muga stops using this account and its folders leave the "
+                "gallery. The account stays in Settings › Online Accounts, "
+                "and nothing on the server is changed."
+            ),
+        )
+        dialog.add_response("cancel", self._("Cancel"))
+        dialog.add_response("unlink", self._("Unlink"))
+        dialog.set_default_response("cancel")
+        dialog.set_close_response("cancel")
+        dialog.set_response_appearance("unlink", Adw.ResponseAppearance.DESTRUCTIVE)
+        dialog.connect("response", self._nc_unlink_response)
+        dialog.present(self)
+
+    def _nc_unlink_response(self, _dialog, response: str) -> None:
+        if response == "unlink":
+            self.parent_window.unlink_nc_account()
+
+    def adopt_nc_settings(self) -> None:
+        """Take over a Nextcloud change the gallery made while this page is
+        open — an account linked from the question at start, a folder added — and show
+        it. Without this the page's copy of the settings would bring the old
+        state back with the next change saved from here."""
+        if self._closing:
+            return
+        parent = self.parent_window.settings
+        if parent is not self.settings:
+            for name in NC_SETTINGS_FIELDS:
+                # The same objects, as Settings(**__dict__) shares them.
+                setattr(self.settings, name, getattr(parent, name))
+        self._nc_runtime_connected = bool(self.parent_window._nc_session_active)
+        self._nc_url_row.set_text(self.settings.nextcloud_url)
+        self._nc_user_row.set_text(self.settings.nextcloud_user)
+        self._nc_refresh_status()
+        self._nc_refresh_layout()
+        self._nc_fill_goa_group()
+        self._populate_media_listbox()
+
+    # ── Choosing folders on the server ──
+
+    def _nc_choose_folders(self, _btn: Gtk.Button | None = None) -> None:
+        """Browse the connected server for more folders to show."""
+        from .nc_folder_chooser import NcFolderChooser
+        from .nextcloud import client_for_settings
+
+        settings = self.parent_window.settings
+        chooser = NcFolderChooser(
+            self._,
+            lambda: client_for_settings(settings),
+            on_done=self.parent_window.add_nc_folders,
+            in_use=[entry["path"] for entry in settings.nc_folders()],
+        )
+        chooser.present(self)
+
+    def _sync_nc_add_folder_btn(self) -> None:
+        button = getattr(self, "_nc_add_folder_btn", None)
+        if button is not None:
+            button.set_visible(bool(self.settings.nextcloud_enabled and self._nc_is_configured()))
 
     def _nc_is_configured(self) -> bool:
         """True when we have at least URL+user on file (whether or not the
@@ -712,11 +878,29 @@ class SettingsPage(Adw.NavigationPage):
         - Not configured + manual not unlocked: only Setup button visible.
         - Configured (or manual unlocked): full credential + perf groups."""
         configured = self._nc_is_configured() or self._nc_manual_setup_unlocked
+        linked = bool(self.settings.nextcloud_goa_account_id)
         self._nc_setup_row.set_visible(not configured)
         self._nc_creds_group.set_visible(configured)
         self._nc_perf_group.set_visible(configured)
+        # A linked account brings server, user and password along: nothing
+        # to type, only the account to name and a way to let go of it.
+        self._nc_creds_group.set_title(self._("Connection") if linked else self._("Credentials"))
+        for row in (self._nc_url_row, self._nc_user_row, self._nc_pass_row):
+            row.set_visible(not linked)
+        self._nc_linked_row.set_visible(linked)
+        if linked:
+            self._nc_linked_row.set_subtitle(self._nc_linked_label())
+        folders = self.settings.nc_folders()
+        self._nc_folders_group.set_visible(self._nc_is_configured())
+        # Their paths on the server, not their labels: every folder is
+        # labelled "Nextcloud" until it is renamed.
+        self._nc_folders_row.set_subtitle(
+            ", ".join(f"/{e['path']}" for e in folders) if folders
+            else self._("No folders chosen yet")
+        )
         # The aktiv-toggle is meaningless until something is configured.
         self._nc_active_row.set_sensitive(self._nc_is_configured())
+        self._sync_nc_add_folder_btn()
 
     def _nc_show_setup_dialog(self, _btn: Gtk.Button) -> None:
         dialog = Adw.AlertDialog(
@@ -727,17 +911,34 @@ class SettingsPage(Adw.NavigationPage):
                 "Settings → Security → App passwords → \"Create new app password\"."
             ),
         )
+        # An account already set up in Settings › Online Accounts comes first:
+        # nothing to type, nothing to scan.
+        usable = [a for a in self._nc_offerable_accounts() if a.usable]
+        for index, account in enumerate(usable):
+            dialog.add_response(f"goa:{index}", self._("Use %s") % account.label)
+        self._nc_setup_accounts = usable
         dialog.add_response("cancel", self._("Cancel"))
         dialog.add_response("manual", self._("Manually"))
         dialog.add_response("qr", self._("Scan QR code"))
-        dialog.set_default_response("qr")
+        if usable:
+            dialog.set_default_response("goa:0")
+            dialog.set_response_appearance("goa:0", Adw.ResponseAppearance.SUGGESTED)
+        else:
+            dialog.set_default_response("qr")
+            dialog.set_response_appearance("qr", Adw.ResponseAppearance.SUGGESTED)
         dialog.set_close_response("cancel")
-        dialog.set_response_appearance("qr", Adw.ResponseAppearance.SUGGESTED)
         dialog.connect("response", self._nc_setup_dialog_response)
         dialog.present(self)
 
     def _nc_setup_dialog_response(self, _dialog, response: str) -> None:
-        if response == "qr":
+        if response.startswith("goa:"):
+            accounts = getattr(self, "_nc_setup_accounts", [])
+            try:
+                account = accounts[int(response[4:])]
+            except (ValueError, IndexError):
+                return
+            self.parent_window.choose_goa_folders(account, self)
+        elif response == "qr":
             self._nc_manual_setup_unlocked = True
             self._nc_refresh_layout()
             self._nc_scan_qr(None)
@@ -838,6 +1039,9 @@ class SettingsPage(Adw.NavigationPage):
             self._nc_set_status(self._("Disconnected"), ok=False)
 
     def _nc_connect(self, _btn: Gtk.Button | None = None) -> None:
+        if self.settings.nextcloud_goa_account_id:
+            self._nc_connect_linked()
+            return
         url  = self._nc_url_row.get_text().strip()
         user = self._nc_user_row.get_text().strip()
         pwd  = self._nc_pass_row.get_text()
@@ -885,14 +1089,45 @@ class SettingsPage(Adw.NavigationPage):
         dialog.connect("response", on_response)
         dialog.present(self)
 
+    def _nc_connect_linked(self) -> None:
+        """Connect through the linked Online Accounts account: ask it for the
+        password and list the server's top level, on a worker thread."""
+        self._nc_set_status(self._("Connecting…"), ok=True)
+        self._nc_connect_btn.set_sensitive(False)
+        settings = self.parent_window.settings
+        client_url = settings.nextcloud_url
+
+        def _worker():
+            from .nextcloud import client_for_settings
+            from .online_accounts import AccountProblem
+            try:
+                client = client_for_settings(settings)
+                try:
+                    client.list_folders("")
+                finally:
+                    client.close()
+                GLib.idle_add(self.parent_window.remember_nc_user_id, client_url,
+                              client.username, client.resolved_user_id)
+                GLib.idle_add(self._nc_connect_done, True, "")
+            except AccountProblem as problem:
+                GLib.idle_add(self._nc_connect_done, False, self._(problem.reason))
+            except Exception as exc:
+                GLib.idle_add(self._nc_connect_done, False, str(exc))
+
+        threading.Thread(target=_worker, daemon=True).start()
+
     def _nc_proceed_connect(self, url: str, user: str, pwd: str) -> None:
-        # Read the Photos path from settings (edited via the media-folders page).
+        # The legacy single-folder field, still written for an older Muga
+        # started on the same settings.
         path = (self.settings.nextcloud_photos_path or "").strip() or "Photos"
 
         account_changed = (url != self.settings.nextcloud_url
                            or user != self.settings.nextcloud_user)
         if account_changed:
-            self.parent_window.database.clear_category("nextcloud")
+            # Rows of the old account would otherwise linger in the gallery.
+            # The folders themselves stay chosen, as the path always did.
+            for key in dict.fromkeys([NC_CATEGORY, *self.settings.nc_category_keys()]):
+                self.parent_window.forget_nc_category(key)
 
         self.settings.nextcloud_url         = url
         self.settings.nextcloud_user        = user
@@ -907,8 +1142,15 @@ class SettingsPage(Adw.NavigationPage):
         def _worker():
             from .nextcloud import NextcloudClient
             try:
+                # The top level, one level deep: proves address, user and
+                # password without walking a whole photo library.
                 client = NextcloudClient(url, user, pwd)
-                client.list_files(path)
+                try:
+                    client.list_folders("")
+                finally:
+                    client.close()
+                GLib.idle_add(self.parent_window.remember_nc_user_id, url, user,
+                              client.resolved_user_id)
                 GLib.idle_add(self._nc_connect_done, True, "")
             except Exception as exc:
                 GLib.idle_add(self._nc_connect_done, False, str(exc))
@@ -933,6 +1175,10 @@ class SettingsPage(Adw.NavigationPage):
             self._nc_refresh_layout()
             self._nc_refresh_status()
             self.parent_window.apply_settings(self.settings)
+            if not self.settings.nc_folders():
+                # A first connection has nothing to show yet: let the user
+                # pick what the gallery should.
+                self._nc_choose_folders()
         else:
             self._nc_runtime_connected = False
             self._nc_update_buttons()
@@ -1729,17 +1975,29 @@ class SettingsPage(Adw.NavigationPage):
                     "attr":  attr,
                     "removable": False,
                 }
-            if not value and base["kind"] != "nextcloud":
-                return None
-            if base["kind"] == "nextcloud" and not self.settings.nextcloud_enabled:
+            if not value:
                 return None
             return {
                 "key":   key,
                 "title": base["title"],
-                "path":  value or ("Photos" if base["kind"] == "nextcloud" else ""),
+                "path":  value,
                 "kind":  base["kind"],
                 "attr":  attr,
-                "removable": base["kind"] != "nextcloud",
+                "removable": True,
+            }
+        if is_nc_category(key):
+            if not self.settings.nextcloud_enabled:
+                return None
+            entry = self.settings.nc_folder(key)
+            if entry is None:
+                return None
+            return {
+                "key":   key,
+                "title": nc_folder_label(entry),
+                "path":  f"Nextcloud: /{entry['path']}",
+                "kind":  "nextcloud",
+                "attr":  None,
+                "removable": True,
             }
         if key.startswith("location:"):
             try:
@@ -1773,7 +2031,7 @@ class SettingsPage(Adw.NavigationPage):
             if getattr(self.settings, self._media_folder_specs[k]["attr"]):
                 keys.append(k)
         if self.settings.nextcloud_enabled:
-            keys.append("nextcloud")
+            keys.extend(self.settings.nc_category_keys())
         keys.extend(f"location:{i}" for i in range(len(self.settings.extra_locations)))
         return keys
 
@@ -1798,6 +2056,7 @@ class SettingsPage(Adw.NavigationPage):
             row = self._build_media_row(key)
             if row is not None:
                 self._media_listbox.append(row)
+        self._sync_nc_add_folder_btn()
 
     def _build_media_row(self, key: str) -> Gtk.ListBoxRow | None:
         spec = self._row_spec(key)
@@ -1822,7 +2081,10 @@ class SettingsPage(Adw.NavigationPage):
         grip.set_cursor(Gdk.Cursor.new_from_name("grab", None))
         box.append(grip)
 
-        title_lbl = Gtk.Label(label=self._(spec["title"]), xalign=0)
+        # A Nextcloud folder's title is its name on the server or the user's
+        # own label, never a msgid — a folder called "Photos" stays "Photos".
+        title = spec["title"] if spec["kind"] == "nextcloud" else self._(spec["title"])
+        title_lbl = Gtk.Label(label=title, xalign=0)
         title_lbl.add_css_class("body")
         path_lbl = Gtk.Label(label=spec["path"], xalign=0)
         path_lbl.add_css_class("caption")
@@ -1860,8 +2122,7 @@ class SettingsPage(Adw.NavigationPage):
                 title_lbl.add_css_class("dim-label")
             box.append(toggle)
         else:
-            # Trash icon — left of the chooser/edit button. Hidden for Nextcloud,
-            # which is structurally not removable in this UI.
+            # Trash icon — left of the chooser/edit button.
             if spec["removable"]:
                 trash = Gtk.Button.new_from_icon_name("user-trash-symbolic")
                 trash.set_tooltip_text(self._("Remove"))
@@ -1883,7 +2144,7 @@ class SettingsPage(Adw.NavigationPage):
             else:  # nextcloud
                 choose = Gtk.Button.new_from_icon_name("document-edit-symbolic")
                 choose.set_tooltip_text(self._("Edit"))
-                choose.connect("clicked", self._edit_nc_path, path_lbl)
+                choose.connect("clicked", self._edit_nc_folder, key)
             choose.add_css_class("flat")
             choose.set_valign(Gtk.Align.CENTER)
             box.append(choose)
@@ -1999,40 +2260,80 @@ class SettingsPage(Adw.NavigationPage):
         setattr(self.settings, attr, row.get_text())
         self.parent_window.apply_settings(self.settings)
 
-    def _edit_nc_path(self, _btn: Gtk.Button, path_lbl: Gtk.Label) -> None:
-        """Inline editor for the Nextcloud Photos folder, opened from the
-        media-folders listbox row."""
+    def _edit_nc_folder(self, _btn: Gtk.Button | None, key: str) -> None:
+        """Edit a Nextcloud folder's label and server path, opened from the
+        media-folders listbox row. The path can be typed or picked by browsing
+        the server."""
+        entry = self.parent_window.settings.nc_folder(key)
+        if entry is None:
+            return
         dialog = Adw.AlertDialog(
-            heading=self._("Photos folder on Nextcloud"),
-            body=self._("Path of the Photos folder on your Nextcloud server."),
+            heading=self._("Edit folder"),
+            body=self._("The name appears as the entry label in the gallery navigation."),
         )
-        entry = Gtk.Entry()
-        entry.set_text(self.settings.nextcloud_photos_path or "Photos")
-        entry.set_input_hints(Gtk.InputHints.NO_SPELLCHECK)
-        entry.set_activates_default(True)
-        wrapper = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        wrapper.set_margin_top(6)
-        wrapper.append(entry)
-        dialog.set_extra_child(wrapper)
+        name_row = Adw.EntryRow(title=self._("Name"))
+        name_row.set_text(nc_folder_label(entry))
+        path_row = Adw.EntryRow(title=self._("Path on the Nextcloud server"))
+        path_row.set_text(entry["path"])
+        path_row.set_input_hints(Gtk.InputHints.NO_SPELLCHECK)
+        browse = Gtk.Button.new_from_icon_name("folder-open-symbolic")
+        browse.set_tooltip_text(self._("Browse"))
+        browse.set_valign(Gtk.Align.CENTER)
+        browse.add_css_class("flat")
+        browse.connect("clicked", self._nc_browse_for_path, key, path_row)
+        path_row.add_suffix(browse)
+        group = Adw.PreferencesGroup()
+        group.add(name_row)
+        group.add(path_row)
+        dialog.set_extra_child(group)
         dialog.add_response("cancel", self._("Cancel"))
-        dialog.add_response("ok", self._("Save"))
-        dialog.set_default_response("ok")
+        dialog.add_response("save", self._("Save"))
+        dialog.set_default_response("save")
         dialog.set_close_response("cancel")
-        dialog.set_response_appearance("ok", Adw.ResponseAppearance.SUGGESTED)
-
-        def _done(_dialog, response):
-            if response != "ok":
-                return
-            value = entry.get_text().strip() or "Photos"
-            self.settings.nextcloud_photos_path = value
-            self.parent_window.settings.nextcloud_photos_path = value
-            self.parent_window.settings.save()
-            path_lbl.set_label(value)
-            self.parent_window._rebuild_categories()
-
-        dialog.connect("response", _done)
+        dialog.set_response_appearance("save", Adw.ResponseAppearance.SUGGESTED)
+        dialog.connect("response", self._edit_nc_folder_done, key, name_row, path_row)
         dialog.present(self)
-        idle_once(entry.grab_focus)
+        return dialog
+
+    def _nc_browse_for_path(self, _btn, key: str, path_row: Adw.EntryRow) -> None:
+        """Pick one folder on the server for *path_row*, the typed path's
+        alternative."""
+        from .nc_folder_chooser import NcFolderChooser
+        from .nextcloud import client_for_settings
+
+        settings = self.parent_window.settings
+        others = [e["path"] for e in settings.nc_folders() if e["key"] != key]
+        chooser = NcFolderChooser(
+            self._,
+            lambda: client_for_settings(settings),
+            on_done=lambda paths: path_row.set_text(paths[0]),
+            in_use=others,
+            multiple=False,
+            title=self._("Choose Folder"),
+        )
+        chooser.present(self)
+
+    def _edit_nc_folder_done(self, _dialog, response: str, key: str,
+                             name_row: Adw.EntryRow, path_row: Adw.EntryRow) -> None:
+        if response != "save":
+            return
+        from .config import nc_folder_path
+        settings = self.parent_window.settings
+        entry = settings.nc_folder(key)
+        if entry is None:
+            return
+        new_path = nc_folder_path(path_row.get_text()) or entry["path"]
+        if any(e["path"] == new_path and e["key"] != key for e in settings.nc_folders()):
+            # Already in the gallery under another tab; keep this one as is.
+            new_path = entry["path"]
+        new_name: str | None = name_row.get_text().strip()
+        if new_name == nc_folder_label(entry):
+            # Left as it was: a folder that shows its own name keeps
+            # following it when the path changes.
+            new_name = None
+        elif not new_name:
+            new_name = NC_FOLDER_LABEL
+        self.parent_window.update_nc_folder(key, path=new_path, name=new_name)
 
     def _columns_changed(self, row: Adw.SpinRow, _param) -> None:
         # notify::value fires on every step while the user holds the +/- button
@@ -2245,7 +2546,12 @@ class SettingsPage(Adw.NavigationPage):
             return
         dialog = Adw.AlertDialog(
             heading=self._("Remove this folder?"),
-            body=self._("It will disappear from the gallery navigation. The files on disk are not deleted."),
+            body=(
+                self._("It will disappear from the gallery navigation. The folder "
+                       "and its files stay on the Nextcloud server.")
+                if spec["kind"] == "nextcloud"
+                else self._("It will disappear from the gallery navigation. The files on disk are not deleted.")
+            ),
         )
         dialog.add_response("cancel", self._("Cancel"))
         dialog.add_response("remove", self._("Remove"))
@@ -2260,6 +2566,11 @@ class SettingsPage(Adw.NavigationPage):
             return
         spec = self._row_spec(key)
         if spec is None:
+            return
+        if spec["kind"] == "nextcloud":
+            # The window drops the folder's rows and cache, saves, rebuilds
+            # the navigation and hands the result back via adopt_nc_settings.
+            self.parent_window.remove_nc_folder(key)
             return
         if spec["kind"] == "extra":
             self._remove_extra_at(spec["extra_idx"])

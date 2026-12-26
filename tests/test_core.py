@@ -360,6 +360,8 @@ def test_settings_save_and_load_roundtrip(tmp_path: Path, monkeypatch) -> None:
         # Chosen in Settings, so load() leaves all four where they are.
         custom_dirs=list(config.DIR_FIELDS),
         folder_defaults_migrated=True,
+        # Past the one-shot move to a list of Nextcloud folders, too.
+        nextcloud_folders_migrated=True,
         extra_locations=["/run/media/card", "/home/user/Nextcloud"],
         sort_mode="folder",
         theme="dark",
@@ -570,7 +572,9 @@ def test_navigation_uses_spinner_broken_icon_and_pull_refresh() -> None:
     assert "network-error-symbolic" in app_source
     assert "set_pixel_size(22)" in app_source
     assert "spinner.set_valign(Gtk.Align.START)" in app_source
-    assert "self._nc_broken_img.set_visible(active)" in app_source
+    # One badge per Nextcloud folder tab: every one goes red together.
+    assert "for broken_img in self._nc_broken_imgs:" in app_source
+    assert "broken_img.set_visible(active)" in app_source
 
 
 def test_gallery_supports_date_group_sorting_headers() -> None:

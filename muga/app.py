@@ -34,7 +34,7 @@ from .gallery_selection import GallerySelectionMixin
 from .gallery_style import GalleryStyleGestureMixin
 from .gallery_thumbnails import GalleryWindowThumbnailsMixin
 from .i18n import Translator
-from .models import MediaItem
+from .models import MediaItem, is_nc_category
 from .opened_files import items_for_paths
 
 # Not imported here on purpose: the settings window, the viewer (Pillow, the
@@ -274,8 +274,22 @@ class GalleryWindow(
         # While a bulk delete/move worker is in flight: re-entry guard so
         # double-clicks on the toolbar buttons don't kick off a second pass.
         self._sel_busy: bool = False
-        self._nc_spinner: Gtk.Spinner | None = None
-        self._nc_broken_img: Gtk.Image | None = None
+        # One spinner and one broken badge per Nextcloud folder tab.
+        self._nc_spinners: list[Gtk.Spinner] = []
+        self._nc_broken_imgs: list[Gtk.Image] = []
+        # Why the linked Online Accounts account (or the keyring) cannot be
+        # used right now, untranslated; "" when it can. Shown in a banner over
+        # the Nextcloud tabs — see _on_nc_account_problem.
+        self._nc_account_problem: str = ""
+        # The Nextcloud accounts Online Accounts reported, once it was asked.
+        self._goa_accounts: list = []
+        # The question offering an account from there, while it is up.
+        self._goa_question: Adw.AlertDialog | None = None
+        # The user id each (server, login name) was found to sign in as —
+        # see NextcloudClient.user_id. Only in memory: it decides whether a
+        # connection set up by hand and an Online Accounts account are the
+        # same one, and is asked of the server again after a restart.
+        self._nc_user_ids: dict[tuple[str, str], str] = {}
         # Why the broken badge is showing, and since when. Kept on the window
         # so the diagnostics report can name it — see _set_nc_broken.
         self._nc_broken_reason: str = ""
@@ -376,6 +390,9 @@ class GalleryWindow(
             "notify::dark", self._on_system_theme_changed,
         )
         self.refresh(scan=True)
+        # The offer of an account from Settings › Online Accounts waits until
+        # the gallery is actually on screen.
+        self._first_map_handler = self.connect("map", self._on_first_map)
         # Watch the indexed folders so a picture written by anything else —
         # the system camera, a screenshot tool, a file manager copy, a sync
         # client — reaches the grid on its own. Started after the first render
@@ -543,6 +560,14 @@ class GalleryWindow(
 
         self.header = Adw.HeaderBar()
         self.toolbar.add_top_bar(self.header)
+
+        # Under the header: why the Nextcloud account cannot be used. Rebuilt
+        # with the rest of the tree; its state lives on the window.
+        self._nc_state_banner = Adw.Banner(button_label=self._("Manage"))
+        self._nc_state_banner.connect(
+            "button-clicked", lambda _b: self._open_settings(None, "nextcloud"),
+        )
+        self.toolbar.add_top_bar(self._nc_state_banner)
 
         # Pack order on the start (left) edge: refresh first so the icon
         # the user reaches for ("aktualisieren") sits at the top-left
@@ -776,6 +801,7 @@ class GalleryWindow(
         else:
             self.toolbar.set_content(content)
         self._rebuild_categories()
+        self._sync_nc_state_banner()
 
 
     # ------------------------------------------------------------------
@@ -855,7 +881,7 @@ class GalleryWindow(
             f"{self.category}\x00{self.current_folder}"
             if self.current_folder is not None else self.category
         )
-        default = "folder" if self.category == "nextcloud" else self.settings.sort_mode
+        default = "folder" if is_nc_category(self.category) else self.settings.sort_mode
         return self.settings.sort_modes.get(sort_key, default)
 
     def _sync_sort_controls(self) -> None:
@@ -947,26 +973,28 @@ class GalleryWindow(
         }
         _nc_icon_dir = Path(__file__).parent / "data" / "icons"
         _dark = Adw.StyleManager.get_default().get_dark()
-        self._nc_spinner = None
-        self._nc_broken_img = None
+        self._nc_spinners = []
+        self._nc_broken_imgs = []
         for category, label, path in self.settings.categories():
             # Overview has no backing path (it aggregates); every other
             # category still requires a path to make sense in the nav.
             if not path and category != "pictures":
                 continue
-            if category == "nextcloud":
+            if is_nc_category(category):
                 img = self._make_nc_icon(_nc_icon_dir, _dark)
             else:
                 img = Gtk.Image.new_from_icon_name(_icons.get(category, "folder-symbolic"))
                 img.set_pixel_size(22)
-            lbl = Gtk.Label(label=self._(label))
+            # A Nextcloud folder's label is its name on the server or the
+            # user's own: theirs, not a msgid ("Nextcloud" is a name too).
+            lbl = Gtk.Label(label=label if is_nc_category(category) else self._(label))
             lbl.add_css_class("caption")
             vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
             vbox.set_halign(Gtk.Align.CENTER)
             vbox.append(img)
             vbox.append(lbl)
             button = Gtk.ToggleButton()
-            if category == "nextcloud":
+            if is_nc_category(category):
                 spinner = Gtk.Spinner()
                 spinner.set_size_request(14, 14)
                 spinner.set_halign(Gtk.Align.END)
@@ -983,8 +1011,13 @@ class GalleryWindow(
                 overlay.add_overlay(spinner)
                 overlay.add_overlay(broken_img)
                 button.set_child(overlay)
-                self._nc_spinner = spinner
-                self._nc_broken_img = broken_img
+                self._nc_spinners.append(spinner)
+                self._nc_broken_imgs.append(broken_img)
+                # A tab built while the connection is marked broken (a
+                # settings change rebuilds the bar) shows it straight away.
+                if self._nc_broken_reason:
+                    broken_img.set_visible(True)
+                    broken_img.set_tooltip_text(self._nc_broken_reason)
             else:
                 button.set_child(vbox)
             button.add_css_class("flat")
@@ -997,7 +1030,10 @@ class GalleryWindow(
                 button.set_valign(Gtk.Align.START)
             else:
                 button.set_hexpand(True)
-            button.set_tooltip_text(str(Path(path).expanduser()))
+            button.set_tooltip_text(
+                f"Nextcloud: /{path}" if is_nc_category(category)
+                else str(Path(path).expanduser())
+            )
             button.set_active(category == self.category)
             button.connect("toggled", self._on_category_toggled, category)
             self.nav_box.append(button)
@@ -1033,7 +1069,7 @@ class GalleryWindow(
         if scan:
             self._render(reset_scroll=reset_scroll)
             self.refresh_button.set_sensitive(False)
-            nc_folder = self.current_folder if self.category == "nextcloud" else None
+            nc_folder = self.current_folder if is_nc_category(self.category) else None
             threading.Thread(
                 target=self._scan_thread, args=(nc_folder, scope), daemon=True
             ).start()
@@ -1058,7 +1094,7 @@ class GalleryWindow(
         try:
             need_nc = self.is_nc_active() and (
                 (not only_current)
-                or self.category == "nextcloud"
+                or is_nc_category(self.category)
                 or self._should_merge_nc()
             )
         except Exception:
@@ -1073,36 +1109,37 @@ class GalleryWindow(
         try:
             nc_client = None
             if need_nc and self.settings.nextcloud_url and self.settings.nextcloud_user:
-                pwd = self.settings.load_app_password()
-                if pwd:
-                    from .nextcloud import NextcloudClient
-                    nc_client = NextcloudClient(
-                        self.settings.nextcloud_url,
-                        self.settings.nextcloud_user,
-                        pwd,
-                    )
-                    LOGGER.info("Nextcloud client created for %s", self.settings.nextcloud_url)
-                else:
-                    # A configured account with no retrievable password: the
-                    # keyring is locked, or the secret was removed behind the
-                    # app's back. Warning, not info — this is exactly the state
-                    # that shows a red badge, and at info level it never
-                    # reached the log the user is asked to send in.
-                    LOGGER.warning(
-                        "Nextcloud: no app password could be read for %s@%s "
-                        "(keyring locked or entry removed) — skipping sync",
-                        self.settings.nextcloud_user, self.settings.nextcloud_url,
-                    )
-                    GLib.idle_add(
-                        self._set_nc_broken, True,
-                        self._("No Nextcloud password could be read"),
-                    )
+                from .nextcloud import NO_PASSWORD_REASON, client_for_settings
+                from .online_accounts import AccountProblem
+                try:
+                    # The keyring for a manual connection, Online Accounts for
+                    # a linked one — asked now, on this worker thread.
+                    nc_client = client_for_settings(self.settings)
+                    LOGGER.info("Nextcloud client created for %s", nc_client.host)
+                except AccountProblem as problem:
+                    if problem.reason == NO_PASSWORD_REASON:
+                        # A configured account with no retrievable password:
+                        # the keyring is locked, or the secret was removed
+                        # behind the app's back. Warning, not info — this is
+                        # exactly the state that shows a red badge, and at info
+                        # level it never reached the log the user sends in.
+                        LOGGER.warning(
+                            "Nextcloud: no app password could be read for %s@%s "
+                            "(keyring locked or entry removed) — skipping sync",
+                            self.settings.nextcloud_user, self.settings.nextcloud_url,
+                        )
+                        GLib.idle_add(
+                            self._set_nc_broken, True,
+                            self._("No Nextcloud password could be read"),
+                        )
+                    else:
+                        self._on_nc_account_problem(problem)
             elif need_nc:
                 LOGGER.info("Nextcloud: keine URL/Benutzer konfiguriert, übersprungen")
 
             # Phase 1: local categories
             if only_current:
-                if self.category == "nextcloud":
+                if is_nc_category(self.category):
                     local_cats: list = []
                 elif self.category == "pictures":
                     # Overview is a virtual aggregator — to "refresh what
@@ -1112,7 +1149,7 @@ class GalleryWindow(
                     local_cats = [
                         (c, l, p)
                         for c, l, p in self.settings.categories()
-                        if c not in ("nextcloud", "pictures")
+                        if c != "pictures" and not is_nc_category(c)
                     ]
                 else:
                     local_cats = [
@@ -1124,7 +1161,7 @@ class GalleryWindow(
                 local_cats = [
                     (c, l, p)
                     for c, l, p in self.settings.categories()
-                    if c not in ("nextcloud", "pictures")
+                    if c != "pictures" and not is_nc_category(c)
                 ]
             if local_cats:
                 local_changed = self.scanner.scan(
@@ -1140,15 +1177,25 @@ class GalleryWindow(
             if nc_client is not None:
                 GLib.idle_add(self._set_nc_syncing, True)
                 GLib.idle_add(self._set_nc_broken, False)
+                # Every Nextcloud folder, or only the one being looked at.
+                nc_cats = [
+                    (entry["key"], entry["path"])
+                    for entry in self.settings.nc_folders()
+                    if not only_current or not is_nc_category(self.category)
+                    or entry["key"] == self.category
+                ]
                 try:
-                    nc_changed = self.scanner.scan_nc_structure(
-                        nc_client, self.settings.nextcloud_photos_path
-                    )
+                    for nc_category, nc_path in nc_cats:
+                        nc_changed |= bool(self.scanner.scan_nc_structure(
+                            nc_client, nc_path, nc_category,
+                        ))
                 except Exception as nc_err:
                     # Connection/timeout/auth failure during the sync. React
                     # fast: flag broken, tell the user once, and trip the
                     # breaker so on-demand thumbnail fetches don't keep
                     # blocking ~20 s each against a server we know is down.
+                    # The remaining folders are skipped: they live on the
+                    # same server.
                     self._on_nc_sync_failed(nc_err)
                 else:
                     # Sync went through → clear any stale broken state so a
@@ -1156,6 +1203,13 @@ class GalleryWindow(
                     if self._nc_unreachable:
                         self._nc_unreachable = False
                         GLib.idle_add(self._set_nc_broken, False)
+                    if self._nc_account_problem:
+                        GLib.idle_add(self._clear_nc_account_problem)
+                    if nc_client.resolved_user_id:
+                        GLib.idle_add(
+                            self.remember_nc_user_id, self.settings.nextcloud_url,
+                            self.settings.nextcloud_user, nc_client.resolved_user_id,
+                        )
                 # No bulk thumbnail pre-fetch: tiles request their own thumbnail when
                 # they scroll into view, which keeps the UI responsive on large folders.
         except Exception as e:
@@ -1181,12 +1235,12 @@ class GalleryWindow(
     def _set_nc_syncing(self, active: bool) -> None:
         if self._closing:
             return
-        if self._nc_spinner is not None:
-            self._nc_spinner.set_visible(active)
+        for spinner in self._nc_spinners:
+            spinner.set_visible(active)
             if active:
-                self._nc_spinner.start()
+                spinner.start()
             else:
-                self._nc_spinner.stop()
+                spinner.stop()
 
     def _set_nc_broken(self, active: bool, reason: str = "") -> None:
         if self._closing:
@@ -1201,11 +1255,11 @@ class GalleryWindow(
         else:
             self._nc_broken_reason = ""
             self._nc_broken_since = ""
-        if self._nc_broken_img is not None:
-            self._nc_broken_img.set_visible(active)
+        for broken_img in self._nc_broken_imgs:
+            broken_img.set_visible(active)
             # A hovered tooltip explains *why* the connection is marked broken,
             # so the red badge isn't a mystery. Cleared when the badge hides.
-            self._nc_broken_img.set_tooltip_text(reason if active and reason else None)
+            broken_img.set_tooltip_text(reason if active and reason else None)
 
     def _reenable_refresh_button(self) -> bool:
         if not self._closing:
@@ -1228,7 +1282,7 @@ class GalleryWindow(
         roots = [
             Path(path).expanduser()
             for category, _label, path in self.settings.categories()
-            if category not in ("nextcloud", "pictures") and path
+            if category != "pictures" and not is_nc_category(category) and path
         ]
         try:
             watcher.watch(roots)
@@ -1315,6 +1369,424 @@ class GalleryWindow(
         GLib.idle_add(self._set_nc_broken, True, self._nc_error_reason(error))
         if first_failure:
             GLib.idle_add(self._handle_nextcloud_error, error)
+
+    def _on_nc_account_problem(self, problem: Exception) -> None:
+        """Worker-thread entry point for an account that cannot be used: the
+        linked one was removed or switched off in Settings › Online Accounts,
+        needs a new sign-in there, or the keyring gave no password.
+
+        Trips the same breaker as a dead server, so tiles coming into view do
+        not each ask again, and leaves the cached items where they are — the
+        folders stay browsable from the cache. No dialog: the banner over the
+        Nextcloud tabs says what is wrong and leads to the settings.
+        """
+        reason = getattr(problem, "reason", "") or str(problem)
+        LOGGER.info("Nextcloud account not usable: %s", reason)
+        self._nc_unreachable = True
+        self._cancel_nc_thumb_queue()
+        GLib.idle_add(self._set_nc_account_problem, reason)
+
+    def _set_nc_account_problem(self, reason: str) -> bool:
+        if self._closing:
+            return GLib.SOURCE_REMOVE
+        self._nc_account_problem = reason
+        self._set_nc_broken(True, self._(reason))
+        self._sync_nc_state_banner()
+        return GLib.SOURCE_REMOVE
+
+    def _clear_nc_account_problem(self) -> bool:
+        if self._closing:
+            return GLib.SOURCE_REMOVE
+        self._nc_account_problem = ""
+        self._sync_nc_state_banner()
+        return GLib.SOURCE_REMOVE
+
+    def _sync_nc_state_banner(self) -> None:
+        """Reveal the account-problem banner where it applies: on the
+        Nextcloud tabs and in a view that merges them in."""
+        state = getattr(self, "_nc_state_banner", None)
+        if state is not None:
+            show_state = bool(self._nc_account_problem) and (
+                is_nc_category(self.category) or self._should_merge_nc()
+            )
+            if show_state:
+                state.set_title(self._(self._nc_account_problem))
+            state.set_revealed(show_state)
+
+    # ------------------------------------------------------------------
+    # Nextcloud accounts from Settings › Online Accounts
+    # ------------------------------------------------------------------
+
+    def _on_first_map(self, *_args) -> None:
+        """Ask Online Accounts for Nextcloud accounts once the window is up.
+
+        Not earlier: the answer can take a moment (the service may have to be
+        started), and it only decides whether to offer something. This is the
+        one lookup that may ask the user — see _ask_about_goa_account.
+        """
+        handler = getattr(self, "_first_map_handler", 0)
+        if handler:
+            self.disconnect(handler)
+            self._first_map_handler = 0
+        self.refresh_goa_accounts(ask=True)
+
+    def refresh_goa_accounts(self, on_done=None, *, ask: bool = False) -> None:
+        """Look the Nextcloud accounts up again, on a worker thread.
+
+        *on_done* is called on the main loop with the list. With *ask*, an
+        account not offered before is offered in a question.
+        """
+        def worker() -> None:
+            from .online_accounts import discover_accounts
+            accounts = discover_accounts()
+            user_ids = self._resolve_goa_user_ids(accounts)
+            GLib.idle_add(self._goa_accounts_found, accounts, on_done, user_ids, ask)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    @staticmethod
+    def _nc_identity(url: str, login: str) -> tuple[str, str]:
+        """The key of _nc_user_ids for *login* on the server at *url*."""
+        return (Settings._normalize_url((url or "").lower()), login or "")
+
+    def _resolve_goa_user_ids(self, accounts: list) -> dict:
+        """Worker thread: the user ids needed to tell whether a connection
+        set up by hand is one of *accounts*.
+
+        Only for an account on the same server as that connection — the one
+        case a login name can mislead (an e-mail address and the user id it
+        belongs to) — only while Nextcloud may be reached at all, and only
+        what is not known yet. Each answer costs a sign-in, so nothing is
+        asked for a server Muga is not connected to.
+        """
+        from .nextcloud import client_for_goa_account, client_for_settings
+
+        s = self.settings
+        if s.nextcloud_goa_account_id or not (s.nextcloud_url and s.nextcloud_user):
+            return {}
+        try:
+            if not self.is_nc_active():
+                return {}
+        except Exception:
+            return {}
+        own = self._nc_identity(s.nextcloud_url, s.nextcloud_user)
+        # The same login needs no answer: see _uses_goa_account.
+        candidates = [
+            a for a in accounts
+            if a.usable and self._nc_identity(a.server_url, "")[0] == own[0]
+            and self._nc_identity(a.server_url, a.identity) != own
+        ]
+        if not candidates:
+            return {}
+        found: dict[tuple[str, str], str] = {}
+        wanted = [(own, lambda: client_for_settings(s))] + [
+            (self._nc_identity(a.server_url, a.identity),
+             lambda a=a: client_for_goa_account(a.id))
+            for a in candidates
+        ]
+        for key, make_client in wanted:
+            if key in self._nc_user_ids or key in found:
+                continue
+            client = None
+            try:
+                client = make_client()
+                found[key] = client.user_id
+            except Exception as exc:
+                LOGGER.debug("Could not learn the Nextcloud user id: %s", exc)
+            finally:
+                if client is not None:
+                    client.close()
+        return found
+
+    def remember_nc_user_id(self, url: str, login: str, user_id: str | None) -> bool:
+        """Main loop: note that *login* on *url* signs in as *user_id*."""
+        if user_id:
+            self._nc_user_ids[self._nc_identity(url, login)] = user_id
+        return GLib.SOURCE_REMOVE
+
+    def _goa_accounts_found(self, accounts: list, on_done=None,
+                            user_ids: dict | None = None, ask: bool = False) -> bool:
+        if self._closing:
+            return GLib.SOURCE_REMOVE
+        self._nc_user_ids.update(user_ids or {})
+        self._goa_accounts = list(accounts)
+        if ask:
+            self._ask_about_goa_account()
+        if on_done is not None:
+            on_done(self._goa_accounts)
+        return GLib.SOURCE_REMOVE
+
+    def _uses_goa_account(self, account) -> bool:
+        """True when Muga already connects to *account*, linked or by hand.
+
+        By hand counts only when both sign in as the same user id on the same
+        server (the same base URL, a sub-path install being a server of its
+        own): one user can have two login names, an e-mail address and the
+        user id. The same login on the same server is the same user; for two
+        different logins, until both ids are known, the two are taken to be
+        different connections.
+        """
+        s = self.settings
+        if s.nextcloud_goa_account_id:
+            return s.nextcloud_goa_account_id == account.id
+        if not (s.nextcloud_url and s.nextcloud_user):
+            return False
+        own = self._nc_identity(s.nextcloud_url, s.nextcloud_user)
+        theirs = self._nc_identity(account.server_url, account.identity)
+        if own[0] != theirs[0]:
+            return False
+        if own == theirs:
+            # One login on one server is one user: its id cannot differ.
+            return True
+        own_id = self._nc_user_ids.get(own)
+        return bool(own_id) and own_id == self._nc_user_ids.get(theirs)
+
+    def _goa_suggestion(self, accounts: list):
+        """The first usable account Muga does not use and has not offered."""
+        suggested = set(self.settings.nextcloud_goa_suggested)
+        for account in accounts:
+            if account.usable and account.id not in suggested \
+                    and not self._uses_goa_account(account):
+                return account
+        return None
+
+    def _record_goa_suggested(self, account) -> None:
+        if account.id in self.settings.nextcloud_goa_suggested:
+            return
+        suggested = [*self.settings.nextcloud_goa_suggested, account.id]
+        self.settings.nextcloud_goa_suggested = suggested
+        page = getattr(self, "_settings_page", None)
+        if page is not None:
+            # An open settings page saves its own copy; it must not take the
+            # record back out.
+            page.settings.nextcloud_goa_suggested = list(suggested)
+        self.settings.save()
+
+    def _something_else_is_open(self) -> bool:
+        """True while the settings, a dialog or another window of Muga's
+        (the viewer, the camera) is in front of the gallery."""
+        if self._settings_page is not None or self.get_visible_dialog() is not None:
+            return True
+        return any(
+            window is not self and window.get_visible()
+            and window.get_transient_for() is self
+            for window in Gtk.Window.list_toplevels()
+        )
+
+    def _ask_about_goa_account(self) -> None:
+        """Ask whether to use the first account not offered before.
+
+        One question at a time, and once per account: it counts as offered as
+        soon as it is shown, answered or not; the account stays in Settings ›
+        Nextcloud › From Online Accounts. With more than one new account the
+        others wait for the next start. Not over the settings or another
+        dialog: then nothing is asked or recorded this time.
+        """
+        if self._goa_question is not None or self._something_else_is_open():
+            return
+        account = self._goa_suggestion(self._goa_accounts)
+        if account is None:
+            return
+        self._record_goa_suggested(account)
+        dialog = Adw.AlertDialog(
+            heading=self._("Use Nextcloud from Online Accounts?"),
+            body=self._(
+                "Muga can use your Nextcloud %s from Settings › Online Accounts. "
+                "Choose its folders now?"
+            ) % account.label,
+        )
+        dialog.add_response("no", self._("No"))
+        dialog.add_response("yes", self._("Yes"))
+        dialog.set_response_appearance("yes", Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_default_response("yes")
+        dialog.set_close_response("no")
+        dialog.connect("response", self._on_goa_question_response, account)
+        dialog.connect("closed", self._on_goa_question_closed)
+        self._goa_question = dialog
+        dialog.present(self)
+
+    def _on_goa_question_response(self, _dialog, response: str, account) -> None:
+        if response == "yes" and not self._closing:
+            self.choose_goa_folders(account)
+
+    def _on_goa_question_closed(self, dialog) -> None:
+        if self._goa_question is dialog:
+            self._goa_question = None
+
+    def choose_goa_folders(self, account, parent: Gtk.Widget | None = None) -> None:
+        """Let the user pick folders of the Online Accounts *account*, then
+        use it for Muga's Nextcloud connection."""
+        from .nc_folder_chooser import NcFolderChooser
+        from .nextcloud import client_for_goa_account
+
+        in_use = (
+            [e["path"] for e in self.settings.nc_folders()]
+            if self._uses_goa_account(account) else []
+        )
+        clients: list = []
+
+        def make_client():
+            client = client_for_goa_account(account.id)
+            clients.append(client)
+            return client
+
+        def done(paths: list[str]) -> None:
+            # Listing the folders told the client who the account signs in
+            # as; linking needs that to recognise a connection made by hand.
+            for client in clients:
+                self.remember_nc_user_id(
+                    account.server_url, account.identity, client.resolved_user_id,
+                )
+            self.link_goa_account(account, paths, parent)
+
+        chooser = NcFolderChooser(
+            self._,
+            make_client,
+            on_done=done,
+            in_use=in_use,
+            root_title=account.label,
+        )
+        chooser.present(parent or self)
+
+    def link_goa_account(self, account, paths: list[str],
+                         parent: Gtk.Widget | None = None) -> None:
+        """Connect Muga's Nextcloud through *account* and add *paths*.
+
+        A connection to some other account is replaced only after asking:
+        its folders leave the gallery with it.
+        """
+        s = self.settings
+        other = bool(s.nextcloud_url and s.nextcloud_user) and not self._uses_goa_account(account)
+        if not other:
+            self._apply_goa_link(account, paths, replace=False)
+            return
+        dialog = Adw.AlertDialog(
+            heading=self._("Replace the Nextcloud connection?"),
+            body=self._(
+                "Muga is connected to %(server)s as %(user)s. Using %(account)s "
+                "instead removes the folders of that connection from the "
+                "gallery. Nothing is deleted on either server."
+            ) % {"server": s.nextcloud_url, "user": s.nextcloud_user, "account": account.label},
+        )
+        dialog.add_response("cancel", self._("Cancel"))
+        dialog.add_response("replace", self._("Replace"))
+        dialog.set_default_response("cancel")
+        dialog.set_close_response("cancel")
+        dialog.set_response_appearance("replace", Adw.ResponseAppearance.DESTRUCTIVE)
+
+        def on_response(_d, response: str) -> None:
+            if response == "replace":
+                self._apply_goa_link(account, paths, replace=True)
+
+        dialog.connect("response", on_response)
+        dialog.present(parent or self)
+
+    def _settings_copy(self) -> Settings:
+        """A copy of the settings to change and hand to apply_settings.
+
+        The lists a Nextcloud change touches are copied too: a plain
+        Settings(**__dict__) shares them with the live object, and
+        apply_settings could then not see what changed.
+        """
+        new = Settings(**self.settings.__dict__)
+        new.nextcloud_folders = [dict(e) for e in self.settings.nc_folders()]
+        new.nextcloud_folders_migrated = True
+        new.nextcloud_goa_suggested = list(self.settings.nextcloud_goa_suggested)
+        new.media_folder_order = list(self.settings.media_folder_order or [])
+        new.sort_modes = dict(self.settings.sort_modes)
+        return new
+
+    def _apply_nc_change(self, new: Settings) -> None:
+        self.apply_settings(new)
+        self._sync_nc_state_banner()
+        if self._settings_page is not None:
+            self._settings_page.adopt_nc_settings()
+
+    def add_nc_folders(self, paths: list[str]) -> list[str]:
+        """Add Nextcloud folders to the gallery; they are scanned right away."""
+        new = self._settings_copy()
+        added = new.add_nc_folders(paths)
+        if added:
+            self._apply_nc_change(new)
+        return added
+
+    def update_nc_folder(self, key: str, *, path: str | None = None,
+                         name: str | None = None) -> None:
+        """Rename a Nextcloud folder or point it at another server path. A
+        new path starts the folder over: its old rows go."""
+        new = self._settings_copy()
+        if new.update_nc_folder(key, path=path, name=name):
+            self.forget_nc_category(key)
+        self._apply_nc_change(new)
+
+    def remove_nc_folder(self, key: str) -> None:
+        """Take a Nextcloud folder out of the gallery (the server keeps it)."""
+        new = self._settings_copy()
+        if not new.remove_nc_folder(key):
+            return
+        self.forget_nc_category(key)
+        if self.category == key:
+            self.category = self._first_existing_category_of(new)
+            self.current_folder = None
+        self._apply_nc_change(new)
+
+    def _first_existing_category_of(self, settings: Settings) -> str:
+        cats = settings.categories()
+        return cats[0][0] if cats else "pictures"
+
+    def unlink_nc_account(self) -> None:
+        """Stop using the account from Settings › Online Accounts.
+
+        Muga's connection, its folders and their cached rows go; the account
+        itself stays in Settings, untouched, and nothing on the server
+        changes.
+        """
+        new = self._settings_copy()
+        for key in new.clear_nc_folders():
+            self.forget_nc_category(key)
+        new.nextcloud_goa_account_id = ""
+        new.nextcloud_url = ""
+        new.nextcloud_user = ""
+        new.nextcloud_enabled = False
+        new.nextcloud_session_active = True
+        if is_nc_category(self.category):
+            self.category = self._first_existing_category_of(new)
+            self.current_folder = None
+        self._nc_session_active = False
+        self._apply_nc_change(new)
+
+    def _apply_goa_link(self, account, paths: list[str], *, replace: bool) -> None:
+        new = self._settings_copy()
+        if replace:
+            for key in new.clear_nc_folders():
+                self.forget_nc_category(key)
+        if not self.settings.nextcloud_goa_account_id and self.settings.nextcloud_url:
+            # The manual connection this replaces kept an app password in
+            # the keyring; from now on Online Accounts provides it.
+            self.settings.clear_app_password()
+        new.nextcloud_goa_account_id = account.id
+        new.nextcloud_url = account.server_url
+        new.nextcloud_user = account.identity
+        new.nextcloud_enabled = True
+        new.nextcloud_session_active = True
+        new.add_nc_folders(paths)
+        if account.id not in new.nextcloud_goa_suggested:
+            new.nextcloud_goa_suggested = [*new.nextcloud_goa_suggested, account.id]
+        self._apply_nc_change(new)
+
+    def forget_nc_category(self, key: str) -> None:
+        """Drop a Nextcloud folder's rows, previews and downloaded copies.
+
+        Only Muga's own index and cache: nothing on the server is touched,
+        and a picture another folder still holds keeps its preview.
+        """
+        from .nextcloud import cache_file_for, dav_path_from_nc
+        self.scanner.missing_root.pop(key, None)
+        for path in self.database.clear_category(key):
+            try:
+                cache_file_for(dav_path_from_nc(path)).unlink(missing_ok=True)
+            except OSError:
+                LOGGER.debug("Could not drop the cached copy of %s", path, exc_info=True)
 
     def _on_search_changed(self, entry: Gtk.SearchEntry) -> None:
         new = entry.get_text().strip()
@@ -1472,7 +1944,7 @@ class GalleryWindow(
             )
             return
 
-        if self.category == "nextcloud":
+        if is_nc_category(self.category):
             self._create_nc_folder(name)
         else:
             self._create_local_folder(name)
@@ -1501,26 +1973,26 @@ class GalleryWindow(
         self.refresh(scan=True, scope="current")
 
     def _create_nc_folder(self, name: str) -> None:
-        from .nextcloud import NextcloudClient
-        pwd = self.settings.load_app_password()
-        if not pwd:
-            self._show_error_dialog(
-                self._("Not connected"),
-                self._("Nextcloud password is unavailable."),
-            )
-            return
-        photos_path = self.settings.nextcloud_photos_path or "Photos"
-        rel_parts = [photos_path.strip("/")]
-        if self.current_folder:
+        from .nextcloud import client_for_settings
+        from .online_accounts import AccountProblem
+        root = self._category_root(self.category) or ""
+        rel_parts = [root.strip("/")]
+        if self.current_folder and self.current_folder != "/":
             rel_parts.append(self.current_folder.strip("/"))
         rel_parts.append(name)
         rel = "/".join(p for p in rel_parts if p)
+        settings = self.settings
 
         def _worker():
+            # The password is fetched here, not on the main loop: for an
+            # account from Online Accounts it is a D-Bus round trip.
             try:
-                client = NextcloudClient(
-                    self.settings.nextcloud_url, self.settings.nextcloud_user, pwd,
-                )
+                client = client_for_settings(settings)
+            except AccountProblem as problem:
+                LOGGER.info("No Nextcloud connection for a new folder: %s", problem.reason)
+                GLib.idle_add(self._on_nc_folder_created, name, False, problem.reason)
+                return
+            try:
                 dav = f"{client.dav_root}/{rel}"
                 ok = client.mkcol(dav)
             except Exception as exc:
@@ -1530,10 +2002,12 @@ class GalleryWindow(
 
         threading.Thread(target=_worker, daemon=True).start()
 
-    def _on_nc_folder_created(self, name: str, ok: bool) -> bool:
+    def _on_nc_folder_created(self, name: str, ok: bool, problem: str = "") -> bool:
         if self._closing:
             return GLib.SOURCE_REMOVE
-        if not ok:
+        if problem:
+            self._show_error_dialog(self._("Not connected"), self._(problem))
+        elif not ok:
             self._show_error_dialog(
                 self._("Could not create folder"),
                 self._("The Nextcloud server rejected the new folder %s.") % name,
@@ -1715,6 +2189,7 @@ class GalleryWindow(
         self.settings.last_category = category
         self.settings.save()
         self._render()
+        self._sync_nc_state_banner()
 
     def _reset_category_view(self) -> None:
         """Take the current category back to how it looks when you first walk
@@ -1753,13 +2228,15 @@ class GalleryWindow(
         self._render()
 
 
-    def _open_settings(self, _button: Gtk.Button) -> None:
+    def _open_settings(self, _button: Gtk.Button | None, page_name: str | None = None) -> None:
         # Idempotent: a second tap while the page is up (or still sliding in)
         # must not stack a second copy on top of it.
         if self._settings_page is not None:
+            if page_name:
+                self._settings_page.set_visible_page_name(page_name)
             return
         from .settings_window import SettingsPage
-        page = SettingsPage(self)
+        page = SettingsPage(self, page_name)
         self._settings_page = page
         self._nav_view.push(page)
 
@@ -1869,6 +2346,8 @@ class GalleryWindow(
             s.photos_dir, s.pictures_dir, s.videos_dir, s.screenshots_dir,
             tuple(s.extra_locations), tuple(s.extra_location_no_inherit),
             s.nextcloud_url, s.nextcloud_user, s.nextcloud_photos_path,
+            tuple((e["key"], e["path"]) for e in s.nc_folders()),
+            s.nextcloud_goa_account_id,
             s.nextcloud_enabled, s.nextcloud_thumbnail_only,
             s.nextcloud_show_in_pictures,
             getattr(s, "nextcloud_session_active", True),
@@ -1913,6 +2392,7 @@ class GalleryWindow(
         # Connect) — give the breaker a clean slate so the next sync can prove
         # the connection works again and re-enable thumbnail fetches.
         self._nc_unreachable = False
+        self._nc_account_problem = ""
         # Block our own notify::dark handler while we tear down and rebuild —
         # otherwise set_color_scheme synchronously triggers _rebuild_categories
         # on the nav_box that _build_ui is about to discard, which on rapid

@@ -31,7 +31,7 @@ a shot from any camera app, a screenshot, a file manager copy or a sync client s
 - **Mobile-adaptive UI**  
 narrow-window breakpoints hide / re-order desktop-only chrome on phones; pull-to-refresh replaces the title-bar refresh icon
 - **Nextcloud sync**  
-browse your Nextcloud photo library directly, no FUSE or GVFS mount needed; thumbnails load on demand
+browse your Nextcloud photo library directly, no FUSE or GVFS mount needed; thumbnails load on demand. Pick as many folders as you like, each gets its own tab. A Nextcloud account from GNOME's *Settings › Online Accounts* is offered on its own, no second sign-in needed
 - **QR code scanner**  
 scan Nextcloud app-password QR codes with the device camera to connect your account instantly
 - **Date grouping**  
@@ -126,12 +126,16 @@ MUGA_CAMERA_DEBUG=1 python3 -m muga
 
 ## Nextcloud Setup
 
+If your Nextcloud account is already set up in GNOME's **Settings › Online Accounts** with **Files** switched on, Muga asks once at start whether to use it; answer **Yes**, browse your server and tick the folders you want. The account is also listed in **Settings → Nextcloud** under *From Online Accounts*, where **Choose Folders** does the same. Muga asks Online Accounts for the password each time it connects and never keeps a copy of it.
+
+To connect by hand:
+
 1. Open **Settings → Nextcloud**
 2. Enter your server URL and username
 3. Either paste an app password or tap **Scan QR code** — go to *Nextcloud → Settings → Security → App passwords*, create one, and scan the QR code with your camera
-4. Hit **Connect**
+4. Hit **Connect** and choose the folders to show
 
-Photos are streamed directly over WebDAV. Thumbnails are cached locally; full files are only downloaded when you open them.
+Every Nextcloud folder gets its own tab, labelled *Nextcloud* until you rename it; add more with **Add Nextcloud folder** under **Settings → Folders**, where they can also be renamed, reordered and removed. Photos are streamed directly over WebDAV. Thumbnails are cached locally; full files are only downloaded when you open them.
 
 ---
 
