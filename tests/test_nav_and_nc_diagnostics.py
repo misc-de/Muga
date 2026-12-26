@@ -49,7 +49,7 @@ def _nav_window(*, category: str = "photos", folder: str | None = None,
         search_entry=MagicMock(),
         _selection_mode=selecting,
         _exit_selection_mode=MagicMock(),
-        _sync_nc_banners=MagicMock(),
+        _sync_nc_state_banner=MagicMock(),
     )
     win.search_bar.get_search_mode.return_value = search_open
     # The reset itself is under test rather than mocked out — it is where the

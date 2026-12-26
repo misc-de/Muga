@@ -1,10 +1,10 @@
 """The gallery's side of Nextcloud accounts from Settings › Online Accounts.
 
-Which account is offered (and only once), what linking one does to the
-settings — an id, never a password — what replacing, unlinking and removing a
-folder clear, and how an account that stops working shows up. Headless with a
-SimpleNamespace ``self`` where the logic is the point; a real window where
-the banner itself is.
+Which account is offered (in a Yes/No question, and only once), what linking
+one does to the settings — an id, never a password — what replacing,
+unlinking and removing a folder clear, and how an account that stops working
+shows up. Headless with a SimpleNamespace ``self`` where the logic is the
+point; a real window where the question itself is.
 """
 
 from __future__ import annotations
@@ -62,7 +62,8 @@ def _win(settings=None, **extra) -> SimpleNamespace:
         category="photos",
         current_folder=None,
         _goa_accounts=[],
-        _goa_offer=None,
+        _goa_question=None,
+        _something_else_is_open=lambda: False,
         _nc_account_problem="",
         _nc_unreachable=False,
         _settings_page=None,
@@ -76,8 +77,9 @@ def _win(settings=None, **extra) -> SimpleNamespace:
         _nc_identity=GalleryWindow._nc_identity,
         is_nc_active=lambda: True,
     )
-    for name in ("_sync_nc_banners", "_goa_suggestion", "_uses_goa_account",
-                 "_mark_goa_suggested", "_record_goa_suggested", "_settings_copy",
+    for name in ("_sync_nc_state_banner", "_goa_suggestion", "_uses_goa_account",
+                 "_ask_about_goa_account", "_on_goa_question_response",
+                 "_on_goa_question_closed", "_record_goa_suggested", "_settings_copy",
                  "_apply_nc_change", "_apply_goa_link", "forget_nc_category",
                  "_first_existing_category_of", "_goa_accounts_found",
                  "_set_nc_account_problem", "remember_nc_user_id",
@@ -150,105 +152,160 @@ def test_a_manual_connection_is_the_account_only_with_the_same_user_id(
     assert win._uses_goa_account(account) is uses
 
 
-def test_found_accounts_reveal_the_offer_once(keyring) -> None:
-    banner = MagicMock()
-    win = _win(_goa_banner=banner, _nc_state_banner=None)
+@pytest.fixture
+def question():
+    """The Yes/No question, as a recorder: the dialog it would show."""
+    dialogs: list[MagicMock] = []
+
+    def make(**kw):
+        dialog = MagicMock(**kw)
+        dialogs.append(dialog)
+        return dialog
+
+    with patch.object(app_mod.Adw, "AlertDialog", side_effect=make):
+        yield dialogs
+
+
+def test_found_accounts_ask_once_with_yes_and_no(keyring, question) -> None:
+    win = _win()
     done = MagicMock()
-    assert win._goa_accounts_found([_account()], done) is False
-    assert win._goa_offer.id == "account_1"
-    banner.set_title.assert_called_once_with(
-        "Use your Nextcloud alice@cloud.example.com from Online Accounts?")
-    banner.set_revealed.assert_called_with(True)
+    assert win._goa_accounts_found([_account()], done, ask=True) is False
+    (dialog,) = question
+    assert dialog.heading == "Use Nextcloud from Online Accounts?"
+    assert dialog.body == (
+        "Muga can use your Nextcloud alice@cloud.example.com from Settings › "
+        "Online Accounts. Choose its folders now?")
+    assert [c.args for c in dialog.add_response.call_args_list] == [
+        ("no", "No"), ("yes", "Yes"),
+    ]
+    dialog.set_response_appearance.assert_called_once_with(
+        "yes", app_mod.Adw.ResponseAppearance.SUGGESTED)
+    dialog.set_default_response.assert_called_once_with("yes")
+    dialog.set_close_response.assert_called_once_with("no")
+    dialog.present.assert_called_once_with(win)
+    assert win._goa_question is dialog
     done.assert_called_once_with([_account()])
-    # Recorded as soon as it is shown: ignored, it does not come back.
+    # Recorded as soon as it is asked: answered No, it does not come back.
     assert win.settings.nextcloud_goa_suggested == ["account_1"]
     keyring.save.assert_called_once()
 
 
-def test_an_offer_on_screen_survives_asking_again(keyring) -> None:
-    """The settings page asks Online Accounts again when it opens; the banner
-    that is up must not drop because its account now counts as offered."""
-    banner = MagicMock()
-    win = _win(_goa_banner=banner, _nc_state_banner=None)
-    win._goa_accounts_found([_account()])
-    win._goa_accounts_found([_account()])
-    assert win._goa_offer.id == "account_1"
-    banner.set_revealed.assert_called_with(True)
+def _answer(win, response: str) -> None:
+    """Answer the question on screen the way Adw.AlertDialog does: the
+    response, then closed."""
+    dialog = win._goa_question
+    handler, account = dialog.connect.call_args_list[0].args[1:]
+    assert dialog.connect.call_args_list[0].args[0] == "response"
+    handler(dialog, response, account)
+    signal, closed = dialog.connect.call_args_list[1].args
+    assert signal == "closed"
+    closed(dialog)
+
+
+def test_yes_opens_the_chooser_for_the_account(question) -> None:
+    choose = MagicMock()
+    win = _win(choose_goa_folders=choose)
+    win._goa_accounts_found([_account()], ask=True)
+    _answer(win, "yes")
+    choose.assert_called_once_with(_account())
+    assert win._goa_question is None
+
+
+def test_no_does_nothing_but_remember_the_question(keyring, question) -> None:
+    choose = MagicMock()
+    win = _win(choose_goa_folders=choose)
+    win._goa_accounts_found([_account()], ask=True)
+    _answer(win, "no")
+    choose.assert_not_called()
+    win.apply_settings.assert_not_called()
+    assert win._goa_question is None
+    assert win.settings.nextcloud_goa_suggested == ["account_1"]
     keyring.save.assert_called_once()
 
 
-def test_an_ignored_offer_does_not_come_back_after_a_restart(keyring) -> None:
+def test_yes_after_the_window_closed_does_nothing(question) -> None:
+    choose = MagicMock()
+    win = _win(choose_goa_folders=choose)
+    win._goa_accounts_found([_account()], ask=True)
+    win._closing = True
+    _answer(win, "yes")
+    choose.assert_not_called()
+
+
+def test_a_closed_question_of_another_window_is_not_this_one(question) -> None:
+    win = _win()
+    win._goa_accounts_found([_account()], ask=True)
+    GalleryWindow._on_goa_question_closed(win, MagicMock())
+    assert win._goa_question is question[0]
+
+
+def test_only_the_lookup_at_start_asks(question) -> None:
+    """The settings page looks the accounts up as well; that only lists them."""
+    win = _win()
+    win._goa_accounts_found([_account()], MagicMock())
+    assert question == []
+    assert win.settings.nextcloud_goa_suggested == []
+
+
+def test_an_account_is_not_asked_about_twice(keyring, question) -> None:
     settings = _settings()
-    first = _win(settings, _goa_banner=MagicMock(), _nc_state_banner=None)
-    first._goa_accounts_found([_account()])
-    restarted = _win(settings, _goa_banner=MagicMock(), _nc_state_banner=None)
-    restarted._goa_accounts_found([_account()])
-    assert restarted._goa_offer is None
-    restarted._goa_banner.set_revealed.assert_called_with(False)
+    _win(settings)._goa_accounts_found([_account()], ask=True)
+    restarted = _win(settings)
+    restarted._goa_accounts_found([_account()], ask=True)
+    assert len(question) == 1
+    assert restarted._goa_question is None
+    keyring.save.assert_called_once()
 
 
-def test_an_offer_that_stops_applying_is_replaced(keyring) -> None:
-    win = _win(_goa_banner=MagicMock(), _nc_state_banner=None)
-    win._goa_accounts_found([_account()])
-    # Files switched off since: the next usable account is offered instead.
-    win._goa_accounts_found([_account(files=False), _account("account_2", identity="bob")])
-    assert win._goa_offer.id == "account_2"
-    assert win.settings.nextcloud_goa_suggested == ["account_1", "account_2"]
+def test_one_question_at_a_time_the_rest_waits_for_the_next_start(question) -> None:
+    settings = _settings()
+    accounts = [_account(), _account("account_2", identity="bob")]
+    win = _win(settings)
+    win._goa_accounts_found(accounts, ask=True)
+    # A second lookup while the first question is up asks nothing more.
+    win._goa_accounts_found(accounts, ask=True)
+    assert len(question) == 1
+    assert settings.nextcloud_goa_suggested == ["account_1"]
+    _win(settings)._goa_accounts_found(accounts, ask=True)
+    assert len(question) == 2
+    assert "bob@cloud.example.com" in question[1].body
+    assert settings.nextcloud_goa_suggested == ["account_1", "account_2"]
+
+
+def test_nothing_is_asked_over_the_settings_or_another_dialog(question) -> None:
+    settings = _settings()
+    busy = _win(settings, _something_else_is_open=lambda: True)
+    busy._goa_accounts_found([_account()], ask=True)
+    # Skipped, not recorded: the next start asks.
+    assert question == []
+    assert settings.nextcloud_goa_suggested == []
+    _win(settings)._goa_accounts_found([_account()], ask=True)
+    assert len(question) == 1
+
+
+def test_nothing_is_asked_without_a_new_usable_account(question) -> None:
+    win = _win(_settings(nextcloud_goa_account_id="account_1",
+                         nextcloud_url="https://cloud.example.com", nextcloud_user="alice"))
+    win._goa_accounts_found([_account(), _account("account_2", files=False)], ask=True)
+    assert question == []
 
 
 def test_recording_an_offer_reaches_an_open_settings_page(keyring) -> None:
     page = SimpleNamespace(settings=_settings())
-    win = _win(_settings_page=page, _goa_banner=None, _nc_state_banner=None)
+    win = _win(_settings_page=page, _nc_state_banner=None)
     win._record_goa_suggested(_account())
     assert page.settings.nextcloud_goa_suggested == ["account_1"]
     win._record_goa_suggested(_account())
     keyring.save.assert_called_once()
 
 
-def test_found_accounts_after_closing_are_dropped() -> None:
+def test_found_accounts_after_closing_are_dropped(question) -> None:
     win = _win(_closing=True)
     done = MagicMock()
-    win._goa_accounts_found([_account()], done)
-    assert win._goa_offer is None
+    win._goa_accounts_found([_account()], done, ask=True)
+    assert question == []
+    assert win._goa_accounts == []
     done.assert_not_called()
-
-
-def test_tapping_takes_the_offer_down(keyring) -> None:
-    banner = MagicMock()
-    win = _win(_goa_banner=banner, _nc_state_banner=None)
-    win._goa_offer = _account()
-    win._mark_goa_suggested(_account())
-    assert win.settings.nextcloud_goa_suggested == ["account_1"]
-    keyring.save.assert_called_once()
-    assert win._goa_offer is None
-    banner.set_revealed.assert_called_with(False)
-    # Marking again neither duplicates nor saves again.
-    win._mark_goa_suggested(_account())
-    assert win.settings.nextcloud_goa_suggested == ["account_1"]
-    keyring.save.assert_called_once()
-
-
-def test_another_account_s_offer_survives_marking() -> None:
-    win = _win(_goa_banner=None, _nc_state_banner=None)
-    win._goa_offer = _account("account_2")
-    win._mark_goa_suggested(_account())
-    assert win._goa_offer.id == "account_2"
-
-
-def test_tapping_the_banner_marks_the_offer_and_opens_the_chooser() -> None:
-    choose = MagicMock()
-    win = _win(choose_goa_folders=choose, _goa_banner=None, _nc_state_banner=None)
-    win._goa_offer = _account()
-    GalleryWindow._on_goa_banner_clicked(win, None)
-    assert win.settings.nextcloud_goa_suggested == ["account_1"]
-    choose.assert_called_once_with(_account())
-
-
-def test_tapping_a_banner_with_no_offer_does_nothing() -> None:
-    choose = MagicMock()
-    win = _win(choose_goa_folders=choose)
-    GalleryWindow._on_goa_banner_clicked(win, None)
-    choose.assert_not_called()
 
 
 def test_the_lookup_runs_off_the_main_thread_once_mapped() -> None:
@@ -256,7 +313,7 @@ def test_the_lookup_runs_off_the_main_thread_once_mapped() -> None:
     win._first_map_handler = 7
     GalleryWindow._on_first_map(win)
     win.disconnect.assert_called_once_with(7)
-    win.refresh_goa_accounts.assert_called_once()
+    win.refresh_goa_accounts.assert_called_once_with(ask=True)
     GalleryWindow._on_first_map(win)
     win.disconnect.assert_called_once()
 
@@ -276,8 +333,11 @@ def test_refresh_goa_accounts_hands_the_list_back_to_the_main_loop() -> None:
             patch.object(goa, "discover_accounts", return_value=[_account()]), \
             patch.object(app_mod.GLib, "idle_add", lambda fn, *a: fn(*a)):
         GalleryWindow.refresh_goa_accounts(win, on_done=done)
+        GalleryWindow.refresh_goa_accounts(win, ask=True)
     # Nothing to compare against: no connection made by hand.
-    win._goa_accounts_found.assert_called_once_with([_account()], done, {})
+    assert [c.args for c in win._goa_accounts_found.call_args_list] == [
+        ([_account()], done, {}, False), ([_account()], None, {}, True),
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -286,18 +346,17 @@ def test_refresh_goa_accounts_hands_the_list_back_to_the_main_loop() -> None:
 
 def test_linking_stores_the_account_id_and_the_folders_but_no_password(keyring) -> None:
     win = _win()
-    win._goa_offer = _account()
     GalleryWindow.link_goa_account(win, _account(), ["Photos", "Photos/Holidays"])
     new = _applied(win)
     assert new.nextcloud_goa_account_id == "account_1"
     assert new.nextcloud_url == "https://cloud.example.com"
     assert new.nextcloud_user == "alice"
     assert new.nextcloud_enabled and new.nextcloud_session_active
-    assert [(e["key"], e["path"]) for e in new.nextcloud_folders] == [
-        ("nextcloud", "Photos"), ("nextcloud:1", "Photos/Holidays"),
+    # Each labelled "Nextcloud", not after its folder.
+    assert [(e["key"], e["path"], e["name"]) for e in new.nextcloud_folders] == [
+        ("nextcloud", "Photos", "Nextcloud"), ("nextcloud:1", "Photos/Holidays", "Nextcloud"),
     ]
     assert new.nextcloud_goa_suggested == ["account_1"]
-    assert win._goa_offer is None
     assert "password" not in repr(new.__dict__).lower()
     # Nothing was there to clear, and nothing goes into the keyring.
     keyring.clear.assert_not_called()
@@ -372,7 +431,7 @@ def test_the_settings_copy_does_not_share_lists() -> None:
 
 def test_a_change_is_passed_on_to_an_open_settings_page() -> None:
     page = MagicMock()
-    win = _win(_settings_page=page, _goa_banner=None, _nc_state_banner=None)
+    win = _win(_settings_page=page, _nc_state_banner=None)
     win._apply_nc_change(win._settings_copy())
     page.adopt_nc_settings.assert_called_once()
 
@@ -394,7 +453,9 @@ def test_adding_folders_applies_only_a_real_change() -> None:
     assert GalleryWindow.add_nc_folders(win, ["A"]) == []
     win.apply_settings.assert_not_called()
     assert GalleryWindow.add_nc_folders(win, ["B"]) == ["nextcloud:1"]
-    assert [e["path"] for e in _applied(win).nextcloud_folders] == ["A", "B"]
+    assert [(e["path"], e["name"]) for e in _applied(win).nextcloud_folders] == [
+        ("A", "Nextcloud"), ("B", "Nextcloud"),
+    ]
 
 
 def test_renaming_a_folder_keeps_its_rows() -> None:
@@ -505,7 +566,7 @@ def test_an_account_problem_trips_the_breaker_and_says_why() -> None:
 
 def test_the_problem_banner_shows_on_nextcloud_tabs_only() -> None:
     state = MagicMock()
-    win = _win(_nc_state_banner=state, _goa_banner=None, category="nextcloud:1")
+    win = _win(_nc_state_banner=state, category="nextcloud:1")
     win._set_nc_account_problem(goa.REASON_FILES_OFF)
     assert win._nc_account_problem == goa.REASON_FILES_OFF
     win._set_nc_broken.assert_called_once_with(True, goa.REASON_FILES_OFF)
@@ -513,19 +574,19 @@ def test_the_problem_banner_shows_on_nextcloud_tabs_only() -> None:
     state.set_revealed.assert_called_with(True)
 
     win.category = "videos"
-    win._sync_nc_banners()
+    win._sync_nc_state_banner()
     state.set_revealed.assert_called_with(False)
 
     # The Overview shows it when it folds Nextcloud in.
     win.category = "pictures"
     win._should_merge_nc = lambda: True
-    win._sync_nc_banners()
+    win._sync_nc_state_banner()
     state.set_revealed.assert_called_with(True)
 
 
 def test_the_problem_banner_goes_once_a_sync_works() -> None:
     state = MagicMock()
-    win = _win(_nc_state_banner=state, _goa_banner=None, category="nextcloud")
+    win = _win(_nc_state_banner=state, category="nextcloud")
     win._nc_account_problem = goa.REASON_SIGN_IN
     assert GalleryWindow._clear_nc_account_problem(win) is False
     assert win._nc_account_problem == ""
@@ -652,17 +713,44 @@ def test_a_missing_keyring_password_keeps_its_old_message() -> None:
 # ---------------------------------------------------------------------------
 
 @requires_display
-def test_the_offer_banner_on_a_real_window(gallery_window) -> None:
+def test_the_question_on_a_real_window(gallery_window) -> None:
     win = gallery_window
-    with patch.object(Settings, "save", return_value=True):
+    with patch.object(Settings, "save", return_value=True), \
+            patch.object(GalleryWindow, "choose_goa_folders") as choose:
         win.settings.nextcloud_goa_suggested = []
         win.settings.nextcloud_goa_account_id = ""
         win.settings.nextcloud_url = ""
-        win._goa_accounts_found([_account()])
-        assert win._goa_banner.get_revealed()
-        assert "alice@cloud.example.com" in win._goa_banner.get_title()
-        win._mark_goa_suggested(_account())
-        assert not win._goa_banner.get_revealed()
+        win._goa_accounts_found([_account()], ask=True)
+        dialog = win._goa_question
+        assert isinstance(dialog, app_mod.Adw.AlertDialog)
+        assert dialog.get_heading() == "Use Nextcloud from Online Accounts?"
+        assert "alice@cloud.example.com" in dialog.get_body()
+        assert dialog.get_default_response() == "yes"
+        assert dialog.get_close_response() == "no"
+        assert dialog.get_response_appearance("yes") == app_mod.Adw.ResponseAppearance.SUGGESTED
+        assert dialog.get_response_label("no") == "No"
+        dialog.emit("response", "yes")
+        choose.assert_called_once_with(_account())
+        dialog.force_close()
+        assert win._goa_question is None
+
+
+@requires_display
+def test_what_counts_as_something_else_open(gallery_window) -> None:
+    win = gallery_window
+    assert win._something_else_is_open() is False
+    win._settings_page = MagicMock()
+    assert win._something_else_is_open() is True
+    win._settings_page = None
+    other = app_mod.Gtk.Window(transient_for=win)
+    try:
+        other.set_visible(True)
+        assert win._something_else_is_open() is True
+    finally:
+        other.destroy()
+    assert win._something_else_is_open() is False
+    with patch.object(GalleryWindow, "get_visible_dialog", return_value=MagicMock()):
+        assert win._something_else_is_open() is True
 
 
 @requires_display

@@ -283,8 +283,8 @@ class GalleryWindow(
         self._nc_account_problem: str = ""
         # The Nextcloud accounts Online Accounts reported, once it was asked.
         self._goa_accounts: list = []
-        # The account the suggestion banner offers, if any.
-        self._goa_offer = None
+        # The question offering an account from there, while it is up.
+        self._goa_question: Adw.AlertDialog | None = None
         # The user id each (server, login name) was found to sign in as —
         # see NextcloudClient.user_id. Only in memory: it decides whether a
         # connection set up by hand and an Online Accounts account are the
@@ -561,12 +561,8 @@ class GalleryWindow(
         self.header = Adw.HeaderBar()
         self.toolbar.add_top_bar(self.header)
 
-        # Under the header: the offer to use a Nextcloud account from
-        # Settings › Online Accounts, and why the linked one cannot be used.
-        # Rebuilt with the rest of the tree; their state lives on the window.
-        self._goa_banner = Adw.Banner(button_label=self._("Choose Folders"))
-        self._goa_banner.connect("button-clicked", self._on_goa_banner_clicked)
-        self.toolbar.add_top_bar(self._goa_banner)
+        # Under the header: why the Nextcloud account cannot be used. Rebuilt
+        # with the rest of the tree; its state lives on the window.
         self._nc_state_banner = Adw.Banner(button_label=self._("Manage"))
         self._nc_state_banner.connect(
             "button-clicked", lambda _b: self._open_settings(None, "nextcloud"),
@@ -805,7 +801,7 @@ class GalleryWindow(
         else:
             self.toolbar.set_content(content)
         self._rebuild_categories()
-        self._sync_nc_banners()
+        self._sync_nc_state_banner()
 
 
     # ------------------------------------------------------------------
@@ -1395,18 +1391,19 @@ class GalleryWindow(
             return GLib.SOURCE_REMOVE
         self._nc_account_problem = reason
         self._set_nc_broken(True, self._(reason))
-        self._sync_nc_banners()
+        self._sync_nc_state_banner()
         return GLib.SOURCE_REMOVE
 
     def _clear_nc_account_problem(self) -> bool:
         if self._closing:
             return GLib.SOURCE_REMOVE
         self._nc_account_problem = ""
-        self._sync_nc_banners()
+        self._sync_nc_state_banner()
         return GLib.SOURCE_REMOVE
 
-    def _sync_nc_banners(self) -> None:
-        """Reveal the banners that apply to what is on screen."""
+    def _sync_nc_state_banner(self) -> None:
+        """Reveal the account-problem banner where it applies: on the
+        Nextcloud tabs and in a view that merges them in."""
         state = getattr(self, "_nc_state_banner", None)
         if state is not None:
             show_state = bool(self._nc_account_problem) and (
@@ -1415,14 +1412,6 @@ class GalleryWindow(
             if show_state:
                 state.set_title(self._(self._nc_account_problem))
             state.set_revealed(show_state)
-        offer_banner = getattr(self, "_goa_banner", None)
-        if offer_banner is not None:
-            offer = self._goa_offer
-            if offer is not None:
-                offer_banner.set_title(
-                    self._("Use your Nextcloud %s from Online Accounts?") % offer.label
-                )
-            offer_banner.set_revealed(offer is not None)
 
     # ------------------------------------------------------------------
     # Nextcloud accounts from Settings › Online Accounts
@@ -1432,24 +1421,26 @@ class GalleryWindow(
         """Ask Online Accounts for Nextcloud accounts once the window is up.
 
         Not earlier: the answer can take a moment (the service may have to be
-        started), and it only decides whether to offer something.
+        started), and it only decides whether to offer something. This is the
+        one lookup that may ask the user — see _ask_about_goa_account.
         """
         handler = getattr(self, "_first_map_handler", 0)
         if handler:
             self.disconnect(handler)
             self._first_map_handler = 0
-        self.refresh_goa_accounts()
+        self.refresh_goa_accounts(ask=True)
 
-    def refresh_goa_accounts(self, on_done=None) -> None:
+    def refresh_goa_accounts(self, on_done=None, *, ask: bool = False) -> None:
         """Look the Nextcloud accounts up again, on a worker thread.
 
-        *on_done* is called on the main loop with the list.
+        *on_done* is called on the main loop with the list. With *ask*, an
+        account not offered before is offered in a question.
         """
         def worker() -> None:
             from .online_accounts import discover_accounts
             accounts = discover_accounts()
             user_ids = self._resolve_goa_user_ids(accounts)
-            GLib.idle_add(self._goa_accounts_found, accounts, on_done, user_ids)
+            GLib.idle_add(self._goa_accounts_found, accounts, on_done, user_ids, ask)
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -1514,26 +1505,13 @@ class GalleryWindow(
         return GLib.SOURCE_REMOVE
 
     def _goa_accounts_found(self, accounts: list, on_done=None,
-                            user_ids: dict | None = None) -> bool:
+                            user_ids: dict | None = None, ask: bool = False) -> bool:
         if self._closing:
             return GLib.SOURCE_REMOVE
         self._nc_user_ids.update(user_ids or {})
         self._goa_accounts = list(accounts)
-        # An offer already on screen stays while it still applies: it was
-        # recorded as made when it went up, so a fresh suggestion would skip
-        # it, and asking again (the settings page does) must not take it down.
-        current = self._goa_offer
-        still = [a for a in self._goa_accounts if current is not None and a.id == current.id]
-        if still and still[0].usable and not self._uses_goa_account(still[0]):
-            self._goa_offer = still[0]
-        else:
-            self._goa_offer = self._goa_suggestion(self._goa_accounts)
-        if self._goa_offer is not None:
-            # Offered once per account: shown counts, tapped or not. Ignored,
-            # it does not come back at the next start — the account stays in
-            # Settings › Nextcloud › From Online Accounts.
-            self._record_goa_suggested(self._goa_offer)
-        self._sync_nc_banners()
+        if ask:
+            self._ask_about_goa_account()
         if on_done is not None:
             on_done(self._goa_accounts)
         return GLib.SOURCE_REMOVE
@@ -1584,20 +1562,56 @@ class GalleryWindow(
             page.settings.nextcloud_goa_suggested = list(suggested)
         self.settings.save()
 
-    def _mark_goa_suggested(self, account) -> None:
-        """Done with the offer of *account*: recorded, and the banner goes."""
-        self._record_goa_suggested(account)
-        if self._goa_offer is not None and self._goa_offer.id == account.id:
-            self._goa_offer = None
-        self._sync_nc_banners()
+    def _something_else_is_open(self) -> bool:
+        """True while the settings, a dialog or another window of Muga's
+        (the viewer, the camera) is in front of the gallery."""
+        if self._settings_page is not None or self.get_visible_dialog() is not None:
+            return True
+        return any(
+            window is not self and window.get_visible()
+            and window.get_transient_for() is self
+            for window in Gtk.Window.list_toplevels()
+        )
 
-    def _on_goa_banner_clicked(self, _banner) -> None:
-        account = self._goa_offer
+    def _ask_about_goa_account(self) -> None:
+        """Ask whether to use the first account not offered before.
+
+        One question at a time, and once per account: it counts as offered as
+        soon as it is shown, answered or not; the account stays in Settings ›
+        Nextcloud › From Online Accounts. With more than one new account the
+        others wait for the next start. Not over the settings or another
+        dialog: then nothing is asked or recorded this time.
+        """
+        if self._goa_question is not None or self._something_else_is_open():
+            return
+        account = self._goa_suggestion(self._goa_accounts)
         if account is None:
             return
-        # The banner has done its job, whatever the user then picks.
-        self._mark_goa_suggested(account)
-        self.choose_goa_folders(account)
+        self._record_goa_suggested(account)
+        dialog = Adw.AlertDialog(
+            heading=self._("Use Nextcloud from Online Accounts?"),
+            body=self._(
+                "Muga can use your Nextcloud %s from Settings › Online Accounts. "
+                "Choose its folders now?"
+            ) % account.label,
+        )
+        dialog.add_response("no", self._("No"))
+        dialog.add_response("yes", self._("Yes"))
+        dialog.set_response_appearance("yes", Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_default_response("yes")
+        dialog.set_close_response("no")
+        dialog.connect("response", self._on_goa_question_response, account)
+        dialog.connect("closed", self._on_goa_question_closed)
+        self._goa_question = dialog
+        dialog.present(self)
+
+    def _on_goa_question_response(self, _dialog, response: str, account) -> None:
+        if response == "yes" and not self._closing:
+            self.choose_goa_folders(account)
+
+    def _on_goa_question_closed(self, dialog) -> None:
+        if self._goa_question is dialog:
+            self._goa_question = None
 
     def choose_goa_folders(self, account, parent: Gtk.Widget | None = None) -> None:
         """Let the user pick folders of the Online Accounts *account*, then
@@ -1684,7 +1698,7 @@ class GalleryWindow(
 
     def _apply_nc_change(self, new: Settings) -> None:
         self.apply_settings(new)
-        self._sync_nc_banners()
+        self._sync_nc_state_banner()
         if self._settings_page is not None:
             self._settings_page.adopt_nc_settings()
 
@@ -1758,7 +1772,6 @@ class GalleryWindow(
         new.add_nc_folders(paths)
         if account.id not in new.nextcloud_goa_suggested:
             new.nextcloud_goa_suggested = [*new.nextcloud_goa_suggested, account.id]
-        self._goa_offer = None
         self._apply_nc_change(new)
 
     def forget_nc_category(self, key: str) -> None:
@@ -2176,7 +2189,7 @@ class GalleryWindow(
         self.settings.last_category = category
         self.settings.save()
         self._render()
-        self._sync_nc_banners()
+        self._sync_nc_state_banner()
 
     def _reset_category_view(self) -> None:
         """Take the current category back to how it looks when you first walk

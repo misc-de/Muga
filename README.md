@@ -126,7 +126,7 @@ MUGA_CAMERA_DEBUG=1 python3 -m muga
 
 ## Nextcloud Setup
 
-If your Nextcloud account is already set up in GNOME's **Settings › Online Accounts** with **Files** switched on, Muga offers it in a banner at the top of the gallery and in **Settings → Nextcloud** under *From Online Accounts*. Tap **Choose Folders**, browse your server and tick the folders you want. Muga asks Online Accounts for the password each time it connects and never keeps a copy of it.
+If your Nextcloud account is already set up in GNOME's **Settings › Online Accounts** with **Files** switched on, Muga asks once at start whether to use it; answer **Yes**, browse your server and tick the folders you want. The account is also listed in **Settings → Nextcloud** under *From Online Accounts*, where **Choose Folders** does the same. Muga asks Online Accounts for the password each time it connects and never keeps a copy of it.
 
 To connect by hand:
 
@@ -135,7 +135,7 @@ To connect by hand:
 3. Either paste an app password or tap **Scan QR code** — go to *Nextcloud → Settings → Security → App passwords*, create one, and scan the QR code with your camera
 4. Hit **Connect** and choose the folders to show
 
-Every Nextcloud folder gets its own tab; add more with **Add Nextcloud folder** under **Settings → Folders**, where they can also be renamed, reordered and removed. Photos are streamed directly over WebDAV. Thumbnails are cached locally; full files are only downloaded when you open them.
+Every Nextcloud folder gets its own tab, labelled *Nextcloud* until you rename it; add more with **Add Nextcloud folder** under **Settings → Folders**, where they can also be renamed, reordered and removed. Photos are streamed directly over WebDAV. Thumbnails are cached locally; full files are only downloaded when you open them.
 
 ---
 

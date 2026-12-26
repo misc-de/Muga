@@ -16,6 +16,7 @@ import subprocess
 import threading
 import uuid
 from pathlib import Path
+from urllib.parse import quote
 
 from gi.repository import Gio, GLib
 
@@ -90,14 +91,17 @@ class PrivateBus:
 
 def account_object(account_id: str, *, identity: str = "alice",
                    presentation: str = "alice@cloud.example.com",
-                   uri: str | None = "https://cloud.example.com/remote.php/webdav",
+                   uri: str | None = "",
                    provider: str = "owncloud", files_disabled: bool = False,
                    attention: bool = False, accept_ssl_errors: bool = False) -> dict:
     """The interfaces of one account object, as GetManagedObjects lists them.
 
     *uri* None leaves the Files interface out, as the service does while the
-    account's Files switch is off.
+    account's Files switch is off. Left empty it is the address the real
+    service builds: GVFS's scheme with the URL-encoded login in it.
     """
+    if uri == "":
+        uri = f"davs://{quote(identity, safe='')}@cloud.example.com/remote.php/webdav"
     account = {
         "Id": GLib.Variant("s", account_id),
         "ProviderType": GLib.Variant("s", provider),

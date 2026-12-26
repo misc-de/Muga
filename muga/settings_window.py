@@ -22,7 +22,7 @@ from .gtk_util import display_is_desktop, idle_once
 from .mcp_tokens import Token, TokenStore
 from .config import (
     CACHE_DIR, CONFIG_DIR, DATA_DIR, DB_PATH, DEBUG_LOG_PATH, NC_SETTINGS_FIELDS,
-    Settings, nc_folder_label, resolve_nav_position,
+    NC_FOLDER_LABEL, Settings, nc_folder_label, resolve_nav_position,
 )
 from .models import NC_CATEGORY, is_nc_category
 
@@ -826,7 +826,7 @@ class SettingsPage(Adw.NavigationPage):
 
     def adopt_nc_settings(self) -> None:
         """Take over a Nextcloud change the gallery made while this page is
-        open — an account linked from the banner, a folder added — and show
+        open — an account linked from the question at start, a folder added — and show
         it. Without this the page's copy of the settings would bring the old
         state back with the next change saved from here."""
         if self._closing:
@@ -892,8 +892,10 @@ class SettingsPage(Adw.NavigationPage):
             self._nc_linked_row.set_subtitle(self._nc_linked_label())
         folders = self.settings.nc_folders()
         self._nc_folders_group.set_visible(self._nc_is_configured())
+        # Their paths on the server, not their labels: every folder is
+        # labelled "Nextcloud" until it is renamed.
         self._nc_folders_row.set_subtitle(
-            ", ".join(nc_folder_label(e) for e in folders) if folders
+            ", ".join(f"/{e['path']}" for e in folders) if folders
             else self._("No folders chosen yet")
         )
         # The aktiv-toggle is meaningless until something is configured.
@@ -2324,11 +2326,13 @@ class SettingsPage(Adw.NavigationPage):
         if any(e["path"] == new_path and e["key"] != key for e in settings.nc_folders()):
             # Already in the gallery under another tab; keep this one as is.
             new_path = entry["path"]
-        new_name = name_row.get_text().strip()
-        # The folder's own name is the default label: storing it would pin
-        # the label even after the path changes.
-        if new_name == (new_path.rsplit("/", 1)[-1] or "Nextcloud"):
-            new_name = ""
+        new_name: str | None = name_row.get_text().strip()
+        if new_name == nc_folder_label(entry):
+            # Left as it was: a folder that shows its own name keeps
+            # following it when the path changes.
+            new_name = None
+        elif not new_name:
+            new_name = NC_FOLDER_LABEL
         self.parent_window.update_nc_folder(key, path=new_path, name=new_name)
 
     def _columns_changed(self, row: Adw.SpinRow, _param) -> None:

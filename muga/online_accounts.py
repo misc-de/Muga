@@ -34,6 +34,9 @@ NEXTCLOUD_PROVIDER = "owncloud"
 # What the WebDAV address of the Files interface ends in. The server's own
 # address is everything before it, a sub-path install included.
 _WEBDAV_SUFFIX = "/remote.php/webdav"
+# GVFS's WebDAV schemes (what the Files interface uses) and plain HTTP's,
+# each to the scheme Muga's client speaks.
+_HTTP_SCHEMES = {"davs": "https", "https": "https", "dav": "http", "http": "http"}
 # Long enough for the service to be started on demand, short enough that a
 # hung bus does not keep a connection attempt waiting.
 DEFAULT_TIMEOUT_MS = 3000
@@ -115,20 +118,26 @@ class GoaAccount:
 def base_url_from_files_uri(uri: str) -> str:
     """The server's own address for the WebDAV address of a Files interface.
 
-    Online Accounts hands out ``https://host[/sub/path]/remote.php/webdav``;
-    Muga's client wants ``https://host[/sub/path]``. Anything else that still
-    parses as an http(s) address is passed on without its trailing slash.
+    Online Accounts hands out the address in GVFS's form, for gvfs-goa:
+    ``davs://<login>@host[:port][/sub/path]/remote.php/webdav`` (``dav://``
+    without TLS), the login URL-encoded. Muga's client wants
+    ``https://host[:port][/sub/path]``: the scheme becomes https (http), the
+    login goes (Muga signs in with the account's identity itself). Plain
+    http(s) addresses are taken the same way; anything else that still
+    parses as an address is passed on without its trailing slash.
     """
     text = (uri or "").strip()
     if not text:
         return ""
     parsed = urlparse(text)
-    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+    scheme = _HTTP_SCHEMES.get(parsed.scheme.lower())
+    host = parsed.netloc.rpartition("@")[2]
+    if scheme is None or not host:
         return ""
     path = parsed.path.rstrip("/")
     if path.endswith(_WEBDAV_SUFFIX):
         path = path[: -len(_WEBDAV_SUFFIX)]
-    return f"{parsed.scheme}://{parsed.netloc}{path.rstrip('/')}"
+    return f"{scheme}://{host}{path.rstrip('/')}"
 
 
 def accounts_from_managed_objects(objects: dict) -> list[GoaAccount]:

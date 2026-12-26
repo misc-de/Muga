@@ -229,8 +229,8 @@ def resolve_nav_position(value: str | None, *, desktop: bool) -> str:
 
 # The settings a change to the Nextcloud connection or its folders can touch.
 # The settings page keeps a copy of the settings; after such a change made
-# from the gallery (an account linked from the banner, say) it takes these
-# over, or a later save of its copy would undo the change.
+# from the gallery (an account linked from the question at start, say) it
+# takes these over, or a later save of its copy would undo the change.
 NC_SETTINGS_FIELDS = (
     "nextcloud_url", "nextcloud_user", "nextcloud_photos_path",
     "nextcloud_enabled", "nextcloud_session_active",
@@ -252,13 +252,22 @@ def nc_folder_path(value) -> str:
     return "/".join(parts)
 
 
+# The label every Nextcloud folder gets when it is added, however many there
+# are; the user can rename each. A brand name, not translated.
+NC_FOLDER_LABEL = "Nextcloud"
+
+
 def nc_folder_label(entry: dict) -> str:
-    """The navigation label of a Nextcloud folder entry."""
+    """The navigation label of a Nextcloud folder entry.
+
+    An entry without a name (one added before folders were labelled
+    "Nextcloud") keeps showing its folder's own name.
+    """
     name = (entry.get("name") or "").strip()
     if name:
         return name
     path = entry.get("path") or ""
-    return path.rsplit("/", 1)[-1] or "Nextcloud"
+    return path.rsplit("/", 1)[-1] or NC_FOLDER_LABEL
 
 
 @dataclass
@@ -409,8 +418,9 @@ class Settings:
     nextcloud_session_active: bool = True
     # The Nextcloud folders shown in the gallery, one category each:
     # {"key": "nextcloud" | "nextcloud:<n>", "path": "Photos", "name": ""}.
-    # *path* is relative to the user's files on the server; *name* is the
-    # label the user gave it ("" = the folder's own name). The first folder of
+    # *path* is relative to the user's files on the server; *name* is its
+    # label: "Nextcloud" when added, whatever the user renamed it to since
+    # ("" = the folder's own name, from before). The first folder of
     # an install that predates the list keeps the key "nextcloud", so its
     # index rows stay where they are — see _migrate_nextcloud_folders.
     # nextcloud_photos_path above is kept equal to that folder's path, so an
@@ -422,8 +432,8 @@ class Settings:
     # repeat what that account said last, for display and for the cached
     # rows; the password is never stored, it is asked for at each connection.
     nextcloud_goa_account_id: str = ""
-    # Online Accounts ids Muga has already offered once, so the offer in the
-    # gallery is made one time per account and not at every start.
+    # Online Accounts ids Muga has already asked about once, so the question
+    # at start comes one time per account and not at every start.
     nextcloud_goa_suggested: list = field(default_factory=list)
 
     @staticmethod
@@ -840,7 +850,7 @@ class Settings:
         if not (self.nextcloud_url.strip() and self.nextcloud_user.strip()):
             return []
         path = nc_folder_path(self.nextcloud_photos_path) or "Photos"
-        return [{"key": NC_CATEGORY, "path": path, "name": "Nextcloud"}]
+        return [{"key": NC_CATEGORY, "path": path, "name": NC_FOLDER_LABEL}]
 
     def nc_folders(self) -> list[dict]:
         """The Nextcloud folders, as entries of nextcloud_folders.
@@ -871,7 +881,9 @@ class Settings:
     def add_nc_folders(self, paths: list[str]) -> list[str]:
         """Add Nextcloud folders by their server path. Returns the new keys.
 
-        Paths already in the list are skipped. The first free key is the
+        Each is labelled "Nextcloud", not after its folder: the tabs read
+        the same until the user renames them. Paths already in the list are
+        skipped. The first free key is the
         historic "nextcloud", then "nextcloud:1", "nextcloud:2" … — numbers
         are never reused while a folder holds them, so a removal does not
         shift the other folders' categories.
@@ -885,7 +897,7 @@ class Settings:
             if not path or path in existing:
                 continue
             key = self._free_nc_key(folders)
-            folders.append({"key": key, "path": path, "name": ""})
+            folders.append({"key": key, "path": path, "name": NC_FOLDER_LABEL})
             existing.add(path)
             added.append(key)
         self.nextcloud_folders = folders

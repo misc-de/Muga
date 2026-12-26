@@ -133,7 +133,8 @@ def test_a_linked_account_shows_no_credentials(page) -> None:
     for row in (dialog._nc_url_row, dialog._nc_user_row, dialog._nc_pass_row):
         assert not row.get_visible()
     assert dialog._nc_creds_group.get_title() == "Connection"
-    assert dialog._nc_folders_row.get_subtitle() == "Photos, Holidays"
+    # The paths: every folder is labelled "Nextcloud" until renamed.
+    assert dialog._nc_folders_row.get_subtitle() == "/Photos, /Photos/Holidays"
     # The linked account itself is not offered again.
     assert _group_rows(dialog) == []
 
@@ -240,8 +241,13 @@ def test_adopting_a_change_made_by_the_gallery(page, gallery_window) -> None:
 def test_the_setup_dialog_offers_usable_accounts_first(page, gallery_window) -> None:
     dialog = page(accounts=[_account(), _account("account_2", files=False)])
     responses = []
-    with patch.object(sw.Adw.AlertDialog, "add_response",
-                      lambda self, rid, label: responses.append((rid, label))), \
+    add_response = sw.Adw.AlertDialog.add_response
+
+    def record(self, rid, label):
+        responses.append((rid, label))
+        add_response(self, rid, label)
+
+    with patch.object(sw.Adw.AlertDialog, "add_response", record), \
             patch.object(sw.Adw.AlertDialog, "present"):
         dialog._nc_show_setup_dialog(None)
     assert responses[0] == ("goa:0", "Use alice@cloud.example.com")
@@ -298,7 +304,7 @@ def test_every_folder_is_a_row_of_the_folder_list(page) -> None:
     keys = dialog._available_media_keys()
     assert "nextcloud" in keys and "nextcloud:1" in keys
     spec = dialog._row_spec("nextcloud:1")
-    assert spec["title"] == "Holidays"
+    assert spec["title"] == "Nextcloud"
     assert spec["path"] == "Nextcloud: /Photos/Holidays"
     assert spec["kind"] == "nextcloud" and spec["removable"]
     assert dialog._row_spec("nextcloud:9") is None
@@ -328,10 +334,14 @@ def test_editing_a_folder(page, gallery_window) -> None:
         update.assert_not_called()
         dialog._edit_nc_folder_done(None, "save", "nextcloud:1", name_row, path_row)
         update.assert_called_with("nextcloud:1", path="Shared/Family", name="Family pictures")
-        # The folder's own name as the label is stored as "no label".
-        name_row.set_text("Family")
+        # A name left as it was is not touched.
+        name_row.set_text("Nextcloud")
         dialog._edit_nc_folder_done(None, "save", "nextcloud:1", name_row, path_row)
-        assert update.call_args.kwargs["name"] == ""
+        assert update.call_args.kwargs["name"] is None
+        # No name at all is the label every folder starts with.
+        name_row.set_text("  ")
+        dialog._edit_nc_folder_done(None, "save", "nextcloud:1", name_row, path_row)
+        assert update.call_args.kwargs["name"] == "Nextcloud"
         # A path another tab already shows is refused; the old one stays.
         path_row.set_text("Photos")
         name_row.set_text("X")
@@ -342,7 +352,7 @@ def test_editing_a_folder(page, gallery_window) -> None:
         dialog._edit_nc_folder_done(None, "save", "nextcloud:1", name_row, path_row)
         update.assert_called_with("nextcloud:1", path="Shared", name="X")
         dialog._edit_nc_folder_done(None, "save", "nextcloud:7", name_row, path_row)
-        assert update.call_count == 4
+        assert update.call_count == 5
 
 
 def test_browsing_fills_in_the_path(page, gallery_window) -> None:

@@ -167,7 +167,7 @@ shared, anyone with read access can see them).
 ### Accounts from Settings › Online Accounts
 
 When a Nextcloud account is set up in *Settings › Online Accounts* (GNOME
-Online Accounts) with *Files* switched on, Muga offers to use it
+Online Accounts) with *Files* switched on, Muga asks once whether to use it
 ([muga/online_accounts.py](muga/online_accounts.py)). To find such accounts
 it asks the Online Accounts service on the session bus for the list of
 accounts and reads their server address, username and whether *Files* is on.

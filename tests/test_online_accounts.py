@@ -36,7 +36,8 @@ def _account(**kw) -> dict:
         "AttentionNeeded": kw.pop("attention", False),
     }
     interfaces = {goa.ACCOUNT_IFACE: account}
-    uri = kw.pop("uri", "https://cloud.example.com/remote.php/webdav")
+    # The form the real service hands out (GVFS's scheme, the login in it)
+    uri = kw.pop("uri", "davs://alice@cloud.example.com/remote.php/webdav")
     if uri is not None:
         interfaces[goa.FILES_IFACE] = {
             "Uri": uri, "AcceptSslErrors": kw.pop("accept_ssl", False),
@@ -56,7 +57,16 @@ def _account(**kw) -> dict:
     ("https://cloud.example.com/dav/", "https://cloud.example.com/dav"),
     ("", ""),
     ("   ", ""),
-    ("davs://cloud.example.com/remote.php/webdav", ""),
+    # What Online Accounts really hands out: GVFS's scheme, the login in it.
+    ("davs://alice@cloud.example.com/remote.php/webdav", "https://cloud.example.com"),
+    ("davs://alice%40example.com@cloud.example.com/nextcloud/remote.php/webdav",
+     "https://cloud.example.com/nextcloud"),
+    ("davs://alice@192.0.2.10:8443/remote.php/webdav", "https://192.0.2.10:8443"),
+    ("dav://alice@192.0.2.10/remote.php/webdav", "http://192.0.2.10"),
+    ("DAVS://alice@cloud.example.com/remote.php/webdav", "https://cloud.example.com"),
+    ("davs://cloud.example.com/remote.php/webdav", "https://cloud.example.com"),
+    ("davs://alice@/remote.php/webdav", ""),
+    ("ftp://cloud.example.com/remote.php/webdav", ""),
     ("https:///remote.php/webdav", ""),
     (None, ""),
 ])

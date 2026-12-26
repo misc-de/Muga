@@ -158,10 +158,14 @@ def test_every_folder_is_a_category_of_its_own() -> None:
     ]
     settings.update_nc_folder("nextcloud:2", name="Family")
     cats = [c for c in settings.categories() if c[0].startswith("nextcloud")]
+    # Labelled "Nextcloud", never after the folder, until renamed.
     assert cats == [
-        ("nextcloud", "Photos", "Photos"),
-        ("nextcloud:1", "Holidays", "Photos/Holidays"),
+        ("nextcloud", "Nextcloud", "Photos"),
+        ("nextcloud:1", "Nextcloud", "Photos/Holidays"),
         ("nextcloud:2", "Family", "Shared/Family"),
+    ]
+    assert [e["name"] for e in settings.nextcloud_folders] == [
+        "Nextcloud", "Nextcloud", "Family",
     ]
     assert settings.nc_category_keys() == ["nextcloud", "nextcloud:1", "nextcloud:2"]
     assert settings.media_folder_order[-3:] == ["nextcloud", "nextcloud:1", "nextcloud:2"]
