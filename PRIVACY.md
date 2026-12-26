@@ -31,7 +31,7 @@ Muga follows the XDG base-dir spec
 
 | Path | Contents |
 |---|---|
-| `~/.config/muga/settings.json` | UI preferences, last-opened folder, Nextcloud URL and username (plaintext). |
+| `~/.config/muga/settings.json` | UI preferences, last-opened folder, Nextcloud URL, username and chosen folders (plaintext); for an account from *Settings › Online Accounts*, that account's id and which accounts Muga has already suggested. Never a password. |
 | `~/.config/muga/nc_password` | Nextcloud app-password, `0600`, **only** used when the system keyring is unavailable (see *Credentials* below). |
 | `~/.local/share/muga/muga.sqlite3` | Local media index: file paths, sizes, mtimes, capture dates, camera make/model and GPS coordinates read from EXIF, content checksums where a Nextcloud server reports them, full-text search index over filenames and that EXIF. No image content. |
 | `~/.cache/muga/thumbnails/` | Generated thumbnail JPEGs of your local photos. |
@@ -56,9 +56,12 @@ open in Muga.
 ### Nextcloud
 
 - WebDAV requests for folder listings, thumbnails, and on-demand file
-  downloads ([muga/nextcloud.py](muga/nextcloud.py)).
+  downloads ([muga/nextcloud.py](muga/nextcloud.py)), and once per connection
+  the question which user id your login belongs to (a login with an e-mail
+  address keeps its files under that id).
 - No request is sent until you complete the connect flow in
-  *Settings → Nextcloud* and explicitly enable the integration.
+  *Settings → Nextcloud* — or choose folders of a Nextcloud account from
+  *Settings › Online Accounts* — and so enable the integration.
 - The Nextcloud integration is gated: once you disable it (or pick "Einmalig"
   in the in-viewer prompt), background fetches stop and the session is not
   re-established without explicit consent
@@ -160,6 +163,24 @@ Storage ([muga/config.py:172-248](muga/config.py#L172-L248)):
 The Nextcloud server URL and username are stored in `settings.json` in
 plaintext (they are not secret on their own, but if your home directory is
 shared, anyone with read access can see them).
+
+### Accounts from Settings › Online Accounts
+
+When a Nextcloud account is set up in *Settings › Online Accounts* (GNOME
+Online Accounts) with *Files* switched on, Muga offers to use it
+([muga/online_accounts.py](muga/online_accounts.py)). To find such accounts
+it asks the Online Accounts service on the session bus for the list of
+accounts and reads their server address, username and whether *Files* is on.
+Nothing is sent anywhere by that; it stays on your device.
+
+Once you link an account, Muga keeps only its id — plus the server URL and
+username, as for a manual connection — and asks Online Accounts for the
+password each time it connects. The password is held in memory for that
+connection only: it is not written to `settings.json`, the keyring, the
+index or the logs. Muga never copies it; removing the account or switching
+*Files* off in *Settings › Online Accounts* cuts Muga off at once. Accounts
+whose server certificate Online Accounts was told to accept anyway are listed
+but cannot be chosen: Muga always checks the certificate.
 
 ---
 

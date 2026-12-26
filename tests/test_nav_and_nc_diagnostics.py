@@ -49,6 +49,7 @@ def _nav_window(*, category: str = "photos", folder: str | None = None,
         search_entry=MagicMock(),
         _selection_mode=selecting,
         _exit_selection_mode=MagicMock(),
+        _sync_nc_banners=MagicMock(),
     )
     win.search_bar.get_search_mode.return_value = search_open
     # The reset itself is under test rather than mocked out — it is where the
@@ -253,7 +254,7 @@ def test_the_remembered_button_is_released_either_way() -> None:
 
 def _broken_window():
     return SimpleNamespace(
-        _closing=False, _nc_broken_img=None, _nc_broken_reason="",
+        _closing=False, _nc_broken_imgs=[], _nc_broken_reason="",
         _nc_broken_since="", _nc_unreachable=False,
         _=lambda text: text,
         _cancel_nc_thumb_queue=MagicMock(),
@@ -274,7 +275,7 @@ def test_a_reason_is_recorded_even_with_no_badge_widget() -> None:
     tooltip is unreachable anyway — the diagnostics report is the answer, and
     it can only report what was stored."""
     win = _broken_window()
-    win._nc_broken_img = None
+    win._nc_broken_imgs = []
     GalleryWindow._set_nc_broken(win, True, "Could not connect to Nextcloud")
     assert win._nc_broken_reason == "Could not connect to Nextcloud"
 

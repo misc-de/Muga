@@ -28,6 +28,26 @@ def is_nc_path(path: str) -> bool:
     return path.startswith(NC_PATH_PREFIX)
 
 
+# Every Nextcloud folder is a gallery category of its own. The first one keeps
+# the key the single folder always had, so an upgraded install finds its rows,
+# its sort choices and its place in the navigation where they were; the others
+# are "nextcloud:<n>" with a number that never changes for the folder.
+NC_CATEGORY = "nextcloud"
+NC_CATEGORY_PREFIX = NC_CATEGORY + ":"
+
+
+def is_nc_category(category: str | None) -> bool:
+    """True for the category key of any Nextcloud folder."""
+    return bool(category) and (
+        category == NC_CATEGORY or str(category).startswith(NC_CATEGORY_PREFIX)
+    )
+
+
+# The same test in SQL, for the queries that tell server rows from local ones.
+# GLOB rather than LIKE: it is case-sensitive, as the keys are.
+NC_CATEGORY_SQL = "(category = 'nextcloud' OR category GLOB 'nextcloud:*')"
+
+
 @dataclass(frozen=True)
 class MediaItem:
     id: int

@@ -47,6 +47,7 @@ from urllib.parse import urlsplit
 from . import APP_ID, VERSION
 from .config import DEFAULT_MCP_PORT
 from .mcp_tokens import TOKENS_PATH, TokenStore
+from .models import is_nc_category
 
 if TYPE_CHECKING:
     from .config import Settings
@@ -339,7 +340,7 @@ class GalleryTools:
             # Overview aggregates the others and its path slot holds a legacy
             # value that is never scanned; Nextcloud is a server-side path, not
             # a local directory.
-            if key in (_ALL, "nextcloud") or not path:
+            if key == _ALL or is_nc_category(key) or not path:
                 continue
             try:
                 resolved = Path(path).expanduser().resolve(strict=True)

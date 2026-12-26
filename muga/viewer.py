@@ -839,19 +839,20 @@ class ViewerWindow(Adw.ApplicationWindow):
         self.parent_window._rebuild_categories()
 
     def _nc_download_worker(self, item) -> None:
-        from .nextcloud import NextcloudClient, dav_path_from_nc
+        from .nextcloud import client_for_settings, dav_path_from_nc
+        from .online_accounts import AccountProblem
         local = None
         try:
             settings = self.parent_window.settings
-            pwd = settings.load_app_password()
-            if pwd:
-                try:
-                    client = NextcloudClient(settings.nextcloud_url, settings.nextcloud_user, pwd)
-                    local = client.download_file(
-                        dav_path_from_nc(item.path), remote_mtime=item.mtime,
-                    )
-                except Exception:
-                    LOGGER.debug("NC download failed for %s", item.path, exc_info=True)
+            try:
+                client = client_for_settings(settings)
+                local = client.download_file(
+                    dav_path_from_nc(item.path), remote_mtime=item.mtime,
+                )
+            except AccountProblem as problem:
+                LOGGER.info("No Nextcloud connection for %s: %s", item.path, problem.reason)
+            except Exception:
+                LOGGER.debug("NC download failed for %s", item.path, exc_info=True)
             if local:
                 # Each viewed Nextcloud photo lands in the cache full-size and
                 # never expires on its own; give the (throttled, no-op when
@@ -1969,30 +1970,28 @@ class ViewerWindow(Adw.ApplicationWindow):
 
     def _upload_to_nextcloud(self, local_edited_path: str) -> None:
         """Upload edited image back to Nextcloud."""
-        from .nextcloud import NextcloudClient, dav_path_from_nc
-        
+        from .nextcloud import client_for_settings, dav_path_from_nc
+        from .online_accounts import AccountProblem
+
         if self._editor is None:
             return
-        
-        # Get Nextcloud credentials from settings
+
         settings = self.parent_window.settings
         if not settings.nextcloud_url or not settings.nextcloud_user:
             LOGGER.warning("Nextcloud credentials not configured")
             return
-        
-        # Get Nextcloud password from system keyring
+
+        # The keyring, or Online Accounts for a linked account.
         try:
-            pwd = settings.load_app_password()
-            if not pwd:
-                LOGGER.warning("Nextcloud password not available")
-                return
+            client = client_for_settings(settings)
+        except AccountProblem as problem:
+            LOGGER.warning("Nextcloud password not available: %s", problem.reason)
+            return
         except Exception as exc:
             LOGGER.warning("Could not retrieve Nextcloud password: %s", exc)
             return
-        
+
         try:
-            client = NextcloudClient(settings.nextcloud_url, settings.nextcloud_user, pwd)
-            
             # Get the original DAV path
             original_dav_path = dav_path_from_nc(self._editor._item.path)
             

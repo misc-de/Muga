@@ -1209,6 +1209,9 @@ def _scan_win(**extra):
         _reenable_refresh_button=MagicMock(),
         _on_nc_sync_failed=MagicMock(),
         _nc_unreachable=False,
+        _nc_account_problem="",
+        _on_nc_account_problem=MagicMock(),
+        _clear_nc_account_problem=MagicMock(),
         evict_cache_async=MagicMock(),
     )
     defaults.update(extra)
@@ -1425,8 +1428,10 @@ def test_thumb_worker_fetches_and_publishes() -> None:
         GalleryWindow._nc_thumb_worker(win)
 
     client.ensure_thumbnail.assert_called_once_with("/Photos/a.jpg")
+    # No category: the same server file can sit in two Nextcloud folder tabs
+    # (a folder and one of its subfolders), and both rows share the thumbnail.
     win.database.set_thumb.assert_called_once_with(
-        "nextcloud://Photos/a.jpg", "/cache/t.jpg", "nextcloud")
+        "nextcloud://Photos/a.jpg", "/cache/t.jpg")
     win._enqueue_thumb_update.assert_called_once_with(
         "nextcloud://Photos/a.jpg", "/cache/t.jpg")
     assert win._nc_thumb_pending == set(), "the path stayed marked as in flight"
@@ -1570,9 +1575,13 @@ def test_thumb_client_is_shared_between_workers() -> None:
 def test_thumb_client_is_none_without_a_password() -> None:
     from muga.config import Settings
 
-    win = SimpleNamespace(_nc_thumb_shared_client=None, settings=Settings())
+    win = SimpleNamespace(_nc_thumb_shared_client=None, settings=Settings(),
+                          _on_nc_account_problem=MagicMock())
     with patch.object(Settings, "load_app_password", return_value=""):
         assert GalleryWindow._ensure_nc_thumb_client(win) is None
+    # The missing password is reported once, through the same path as an
+    # Online Accounts problem, instead of every queued thumbnail failing.
+    win._on_nc_account_problem.assert_called_once()
 
 
 # ---------------------------------------------------------------------------

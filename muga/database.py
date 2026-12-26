@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 from .config import CACHE_DIR, DB_PATH, LEGACY_CACHE_DIR
-from .models import MediaItem
+from .models import NC_CATEGORY_SQL, MediaItem, is_nc_category
 
 LOGGER = logging.getLogger(__name__)
 
@@ -812,7 +812,7 @@ class Database:
                 args + args,
             )
         # ROW_NUMBER needs SQLite 3.25 (2018); every target ships far newer.
-        # ORDER BY (category = 'nextcloud') puts local rows first — false
+        # ORDER BY NC_CATEGORY_SQL ("is this a server row") puts local rows first — false
         # sorts before true — and id breaks any remaining tie stably, so a
         # photo does not drift between folders from one render to the next.
         #
@@ -836,7 +836,7 @@ class Database:
         # partition and is always rank 1, so a library with no checksums at
         # all behaves exactly as it did before. Where they do exist, they also
         # catch a copy that was renamed on the server, which name+size cannot.
-        order = "(category = 'nextcloud'), id"
+        order = f"{NC_CATEGORY_SQL}, id"
         if not use_checksums:
             # No source in this library supplies one, so the second window
             # could only ever rank every row 1 — pure cost. Measured at 32 ms
@@ -879,7 +879,7 @@ class Database:
             # missed; NC is folded in only when the caller explicitly opted
             # into it via include_nc, matching the historic pictures view.
             args_pic: list = []
-            base_pic = "category NOT IN ('pictures', 'nextcloud')"
+            base_pic = f"category != 'pictures' AND NOT {NC_CATEGORY_SQL}"
             if media_filter == "videos":
                 base_pic += " AND media_type = 'video'"
             elif media_filter != "both":
@@ -889,7 +889,7 @@ class Database:
                 args_pic.append(folder)
             if include_nc:
                 base_pic = (
-                    f"({base_pic}) OR (category = 'nextcloud' AND media_type = 'image')"
+                    f"({base_pic}) OR ({NC_CATEGORY_SQL} AND media_type = 'image')"
                 )
             return Database._one_row_per_file(
                 base_pic, args_pic, merge_remote=include_nc,
@@ -905,9 +905,8 @@ class Database:
         if folder:
             local += " AND folder = ?"
             args.append(folder)
-        if include_nc and category != "nextcloud":
-            args.append("nextcloud")
-            return f"({local}) OR (category = ? AND media_type = 'image')", args
+        if include_nc and not is_nc_category(category):
+            return f"({local}) OR ({NC_CATEGORY_SQL} AND media_type = 'image')", args
         return local, args
 
     def list_media(self, category: str, sort_mode: str = "newest", folder: str | None = None,
@@ -1251,7 +1250,7 @@ class Database:
             params = tuple(args)
         elif category == "pictures":
             # Overview aggregator — union across every local category.
-            base = "category NOT IN ('pictures', 'nextcloud')"
+            base = f"category != 'pictures' AND NOT {NC_CATEGORY_SQL}"
             if media_filter == "videos":
                 where = f"{base} AND media_type = 'video'"
             elif media_filter == "both":
@@ -1327,16 +1326,39 @@ class Database:
         # from disk; a dropped one leaves a tile pointing at nothing.
         self._run_write(_delete)
 
-    def clear_category(self, category: str) -> None:
-        """Delete all DB rows for a category and remove their thumbnail files."""
+    def clear_category(self, category: str) -> list[str]:
+        """Delete all DB rows for a category and remove their thumbnail files.
+
+        A thumbnail another category still points at stays: two overlapping
+        folders share the file of a picture they both hold, and removing one
+        of them must not leave the other with a broken tile. Returns the paths
+        of the dropped rows that no other category holds any more, for a
+        caller that keeps more per-file state (the Nextcloud download cache).
+        """
         with self.wlock:
             rows = self.wconn.execute(
-                "SELECT thumb_path FROM media WHERE category = ?", (category,)
+                "SELECT path, thumb_path FROM media WHERE category = ?", (category,)
             ).fetchall()
+            shared_thumbs = {
+                row["thumb_path"] for row in self.wconn.execute(
+                    "SELECT DISTINCT thumb_path FROM media "
+                    "WHERE category != ? AND thumb_path IS NOT NULL",
+                    (category,),
+                ).fetchall()
+            }
+            shared_paths = {
+                row["path"] for row in self.wconn.execute(
+                    "SELECT DISTINCT m.path FROM media m JOIN media o "
+                    "ON o.path = m.path AND o.category != m.category "
+                    "WHERE m.category = ?",
+                    (category,),
+                ).fetchall()
+            }
         for row in rows:
-            if row["thumb_path"]:
+            thumb = row["thumb_path"]
+            if thumb and thumb not in shared_thumbs:
                 try:
-                    Path(row["thumb_path"]).unlink(missing_ok=True)
+                    Path(thumb).unlink(missing_ok=True)
                 except OSError:
                     LOGGER.debug("Path failed", exc_info=True)
         def _clear() -> None:
@@ -1344,6 +1366,7 @@ class Database:
             self.wconn.commit()
 
         self._run_write(_clear)
+        return [row["path"] for row in rows if row["path"] not in shared_paths]
 
     def _row_to_item(self, row: sqlite3.Row) -> MediaItem:
         return MediaItem(

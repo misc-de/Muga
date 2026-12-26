@@ -31,6 +31,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import GLib
 
 from .config import THUMB_DIR
+from .models import is_nc_category
 
 if TYPE_CHECKING:
     from .config import Settings
@@ -91,6 +92,7 @@ class GalleryWindowThumbnailsMixin:
         # the real method if it were ever removed from the host class.
         def is_nc_active(self) -> bool: ...
         def _on_nc_sync_failed(self, error: Exception) -> None: ...
+        def _on_nc_account_problem(self, problem: Exception) -> None: ...
         def _visible_child_folder_for_item(self, item_folder: str) -> str | None: ...
 
     def _update_item_thumb(self, path: str, thumb_path: str) -> None:
@@ -98,8 +100,8 @@ class GalleryWindowThumbnailsMixin:
         # Folder-card thumb updates only matter while the user is browsing the
         # NC folder hierarchy. In Pictures (or other) views the NC items show as
         # flat tiles, so we skip the extra DB lookup.
-        if self.category == "nextcloud":
-            item = self.database.get_media_by_path(path, "nextcloud")
+        if is_nc_category(self.category):
+            item = self.database.get_media_by_path(path, self.category)
             if item is not None:
                 folder_path = self._visible_child_folder_for_item(item.folder)
                 if folder_path is not None:
@@ -342,14 +344,16 @@ class GalleryWindowThumbnailsMixin:
         worker effectively gets its own keep-alive socket."""
         if self._nc_thumb_shared_client is not None:
             return self._nc_thumb_shared_client
-        pwd = self.settings.load_app_password()
-        if not pwd:
-            return None
+        from .nextcloud import client_for_settings
+        from .online_accounts import AccountProblem
         try:
-            from .nextcloud import NextcloudClient
-            self._nc_thumb_shared_client = NextcloudClient(
-                self.settings.nextcloud_url, self.settings.nextcloud_user, pwd,
-            )
+            self._nc_thumb_shared_client = client_for_settings(self.settings)
+        except AccountProblem as problem:
+            # Same breaker as a dead server: without it every tile that binds
+            # would start a worker that asks the keyring or Online Accounts
+            # again, only to fail the same way.
+            self._on_nc_account_problem(problem)
+            return None
         except Exception as exc:
             LOGGER.exception("NC thumb worker init failed: %s", exc)
             return None
@@ -432,7 +436,9 @@ class GalleryWindowThumbnailsMixin:
                     return
                 if thumb:
                     try:
-                        self.database.set_thumb(path, thumb, "nextcloud")
+                        # Every Nextcloud folder that holds this file shows
+                        # the same preview, so no category filter here.
+                        self.database.set_thumb(path, thumb)
                         uncommitted += 1
                         if uncommitted >= 20 or time.monotonic() - last_commit >= 1.0:
                             flush_commit()

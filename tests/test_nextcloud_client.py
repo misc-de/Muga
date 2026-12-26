@@ -59,8 +59,20 @@ def test_client_parses_the_server_url(given, host, ssl) -> None:
     assert client.use_ssl is ssl
 
 
-def test_client_builds_the_dav_root_from_the_username() -> None:
-    assert _client(user="alice").dav_root == "/remote.php/dav/files/alice"
+def test_client_builds_the_dav_root_from_the_user_id() -> None:
+    """The server names the user id; for a login that is the id, the path is
+    the one it always was."""
+    client = _client(user="alice")
+    principal = (
+        b'<?xml version="1.0"?><d:multistatus xmlns:d="DAV:"><d:response>'
+        b"<d:href>/remote.php/dav/</d:href><d:propstat><d:prop><d:current-user-principal>"
+        b"<d:href>/remote.php/dav/principals/users/alice/</d:href>"
+        b"</d:current-user-principal></d:prop></d:propstat></d:response></d:multistatus>"
+    )
+    conn = MagicMock()
+    conn.getresponse.return_value = _Response(207, principal)
+    with patch.object(client, "_conn", return_value=conn):
+        assert client.dav_root == "/remote.php/dav/files/alice"
 
 
 def test_client_sends_basic_auth() -> None:

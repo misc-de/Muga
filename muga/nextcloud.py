@@ -9,6 +9,7 @@ import os
 import ssl
 import time
 from pathlib import Path
+from typing import Callable
 from urllib.parse import quote, unquote, urlparse
 
 # PROPFIND responses come from a network peer, so we prefer defusedxml's
@@ -55,6 +56,27 @@ _MAX_PROPFIND_BYTES = 64 * 1024 * 1024
 _MTIME_EPS = 1e-6
 
 # Prefix stored in DB to identify nextcloud paths
+
+# Who the server says the signed-in user is. The login name is whatever the
+# user typed at the Nextcloud login — an e-mail address, or an LDAP login —
+# and Online Accounts and the login QR code hand out exactly that, but the
+# WebDAV files live under the user *id*: /remote.php/dav/files/<id>/.
+_PRINCIPAL_BODY = (
+    '<?xml version="1.0" encoding="UTF-8"?>'
+    '<d:propfind xmlns:d="DAV:"><d:prop><d:current-user-principal/></d:prop></d:propfind>'
+)
+_PRINCIPAL_MARKER = "/remote.php/dav/principals/users/"
+_DAV_FILES = "/remote.php/dav/files/"
+
+
+class NextcloudHTTPError(OSError):
+    """A WebDAV request the server answered with a status it should not
+    have. An OSError, as it always was; *status* tells it apart from a
+    transport failure."""
+
+    def __init__(self, status: int, message: str) -> None:
+        super().__init__(message)
+        self.status = status
 
 
 class NextcloudConnectionError(ConnectionError):
@@ -116,8 +138,67 @@ def _parse_checksum(prop) -> str | None:
     return None
 
 
+def thumb_file_for(dav_path: str) -> Path:
+    """Where the preview of the server file at *dav_path* is cached."""
+    return _NC_THUMB / f"{dav_path.lstrip('/').replace('/', '_')}.jpg"
+
+
+def cache_file_for(dav_path: str) -> Path:
+    """Where a downloaded copy of the server file at *dav_path* is cached."""
+    return _NC_CACHE / dav_path.lstrip("/").replace("/", "_")
+
+
+def client_for_settings(settings, connection=None) -> "NextcloudClient":
+    """A client for the connection *settings* describe. Worker threads only.
+
+    A connection linked to an account in Settings › Online Accounts asks the
+    Online Accounts service for the server, the user and the password right
+    now — nothing of it is kept — and can ask again for a fresh password if
+    the server turns the first one down. A manual connection reads its app
+    password from the keyring as it always did.
+
+    Raises online_accounts.AccountProblem when the linked account cannot be
+    used (removed, Files switched off, sign-in needed) or when no password is
+    there to connect with.
+    """
+    from . import online_accounts
+
+    account_id = getattr(settings, "nextcloud_goa_account_id", "")
+    if account_id:
+        return client_for_goa_account(account_id, connection)
+    password = settings.load_app_password()
+    if not password:
+        raise online_accounts.AccountProblem(NO_PASSWORD_REASON)
+    return NextcloudClient(settings.nextcloud_url, settings.nextcloud_user, password)
+
+
+def client_for_goa_account(account_id: str, connection=None) -> "NextcloudClient":
+    """A client for the Online Accounts account *account_id*. Worker threads
+    only; raises online_accounts.AccountProblem when it cannot be used."""
+    from . import online_accounts
+
+    account = online_accounts.find_account(account_id, connection)
+    password = online_accounts.get_password(account, connection)
+
+    def refresh() -> str:
+        return online_accounts.get_password(
+            online_accounts.find_account(account_id, connection), connection,
+        )
+
+    return NextcloudClient(
+        account.server_url, account.identity, password, password_refresher=refresh,
+    )
+
+
+# The text the gallery has always shown for a keyring that gave nothing back.
+NO_PASSWORD_REASON = "No Nextcloud password could be read"
+
+
 class NextcloudClient:
-    def __init__(self, server_url: str, username: str, app_password: str) -> None:
+    def __init__(
+        self, server_url: str, username: str, app_password: str,
+        password_refresher: Callable[[], str] | None = None,
+    ) -> None:
         import threading as _threading
         url = server_url.strip()
         if not url.startswith("http"):
@@ -125,9 +206,24 @@ class NextcloudClient:
         parsed = urlparse(url)
         self.host: str = parsed.netloc or parsed.path.split("/")[0]
         self.use_ssl: bool = parsed.scheme != "http"
+        # The login name: what Basic auth sends. Not necessarily the user id
+        # the files are filed under — see user_id.
         self.username = username
-        self._auth = base64.b64encode(f"{username}:{app_password}".encode()).decode()
-        self.dav_root = f"/remote.php/dav/files/{username}"
+        self._password = app_password
+        self._auth = self._basic_auth(username, app_password)
+        # A server installed under a sub-path (https://host/nextcloud) serves
+        # WebDAV and the preview API below that path, not at the host's root.
+        self.base_path: str = parsed.path.rstrip("/") if parsed.netloc else ""
+        # Asked of the server on first use, then kept for the client's life.
+        self._user_id: str | None = None
+        self._user_id_lock = _threading.Lock()
+        # Asked once for a fresh password when the server answers 401 — for an
+        # account from Online Accounts, which may have been signed in again
+        # since this client was made. Once only, so a password that really is
+        # wrong cannot turn into a stream of retries.
+        self._password_refresher = password_refresher
+        self._password_refreshed = False
+        self._refresh_lock = _threading.Lock()
         # One shared SSL context for the client's lifetime. create_default_context
         # loads the system CA bundle from disk each call, so rebuilding it per
         # request (downloads/uploads each opened a fresh _conn) was wasted I/O;
@@ -137,6 +233,72 @@ class NextcloudClient:
         # HTTPS handshakes are the dominant cost in tight loops, so we keep
         # the connection alive across many requests on the same thread.
         self._tls_local = _threading.local()
+
+    # ------------------------------------------------------------------
+    # Who is signed in
+    # ------------------------------------------------------------------
+
+    @property
+    def user_id(self) -> str:
+        """The user id the files are filed under, asked of the server once.
+
+        For most accounts it is the login name. It is not for a login with an
+        e-mail address or an LDAP name, which is what Online Accounts and a
+        login QR code carry. Falls back to the login name when the server
+        does not say (an old server, an odd reply). A failure to reach the
+        server is raised — PermissionError for a refused password, OSError
+        otherwise — and asked again next time. Blocking: worker threads only.
+        """
+        user_id = self._user_id
+        if user_id is not None:
+            return user_id
+        with self._user_id_lock:
+            if self._user_id is None:
+                self._user_id = self._resolve_user_id()
+            return self._user_id
+
+    @property
+    def resolved_user_id(self) -> str | None:
+        """user_id if it is already known, else None. Never asks the server."""
+        return self._user_id
+
+    @property
+    def dav_root(self) -> str:
+        return f"{self.base_path}/remote.php/dav/files/{self.user_id}"
+
+    def _resolve_user_id(self) -> str:
+        try:
+            data = self._propfind(
+                f"{self.base_path}/remote.php/dav/", "0", _PRINCIPAL_BODY, "principal",
+            )
+        except (FileNotFoundError, NextcloudHTTPError) as exc:
+            LOGGER.info("Nextcloud did not name the user id (%s); using the login name", exc)
+            return self.username
+        user_id = self._parse_principal(data)
+        if not user_id:
+            LOGGER.info("Nextcloud named no usable user id; using the login name")
+            return self.username
+        if user_id != self.username:
+            LOGGER.info("Nextcloud files the login under a different user id")
+        return user_id
+
+    def _parse_principal(self, data: bytes) -> str | None:
+        ns = {"D": "DAV:"}
+        try:
+            root = _xml_fromstring(data)
+        except Exception:
+            LOGGER.warning("Rejected a malformed principal reply from %s", self.host,
+                           exc_info=True)
+            return None
+        href = root.findtext(".//D:current-user-principal/D:href", "", ns).strip()
+        path = urlparse(href).path if "://" in href else href
+        at = path.find(_PRINCIPAL_MARKER)
+        if at < 0:
+            return None
+        rest = path[at + len(_PRINCIPAL_MARKER):].strip("/")
+        if not rest or "/" in rest:
+            return None
+        return unquote(rest) or None
 
     # ------------------------------------------------------------------
     # Low-level HTTP
@@ -171,6 +333,32 @@ class NextcloudClient:
 
     def close(self) -> None:
         self._drop_persistent_conn()
+
+    @staticmethod
+    def _basic_auth(username: str, password: str) -> str:
+        return base64.b64encode(f"{username}:{password}".encode()).decode()
+
+    def _refresh_auth(self) -> bool:
+        """Fetch a fresh password after a 401. True when there is a new one
+        to retry with; False when there is no refresher, it was already used,
+        or it came back with the same password (or none)."""
+        if self._password_refresher is None:
+            return False
+        with self._refresh_lock:
+            if self._password_refreshed:
+                return False
+            self._password_refreshed = True
+            try:
+                fresh = self._password_refresher()
+            except Exception as exc:
+                LOGGER.info("Could not fetch a fresh Nextcloud password: %s", exc)
+                return False
+            if not fresh or fresh == self._password:
+                return False
+            self._password = fresh
+            self._auth = self._basic_auth(self.username, fresh)
+            LOGGER.info("Nextcloud rejected the password; retrying with a fresh one")
+            return True
 
     def _headers(self, extra: dict | None = None) -> dict:
         h = {"Authorization": f"Basic {self._auth}", "User-Agent": USER_AGENT}
@@ -282,25 +470,8 @@ class NextcloudClient:
             "</D:propfind>"
         )
         started = time.monotonic()
-        conn = self._conn()
-        try:
-            LOGGER.info("Nextcloud PROPFIND started for %r", remote_folder)
-            conn.request(
-                "PROPFIND",
-                quote(folder_path, safe="/:@!$&'()*+,;="),
-                body,
-                self._headers({"Depth": "infinity", "Content-Type": "application/xml"}),
-            )
-            resp = conn.getresponse()
-            if resp.status == 401:
-                raise PermissionError("Authentication failed (HTTP 401) – check app password")
-            if resp.status == 404:
-                raise FileNotFoundError(f"Folder not found: {remote_folder!r} (HTTP 404)")
-            if resp.status not in (207,):
-                raise OSError(f"Unexpected HTTP status {resp.status} from {self.host}")
-            data = self._read_bounded(resp, _MAX_PROPFIND_BYTES, "PROPFIND")
-        finally:
-            conn.close()
+        LOGGER.info("Nextcloud PROPFIND started for %r", remote_folder)
+        data = self._propfind(folder_path, "infinity", body, remote_folder)
         results = self._parse_propfind(data, folder_path)
         LOGGER.info(
             "Nextcloud PROPFIND finished for %r: %s file(s) in %.2fs",
@@ -309,6 +480,97 @@ class NextcloudClient:
             time.monotonic() - started,
         )
         return results
+
+    def _propfind(self, folder_path: str, depth: str, body: str, label: str) -> bytes:
+        """Send one PROPFIND and return its multistatus body.
+
+        401 → PermissionError (after one retry with a fresh password, where
+        the client has a way to get one), 404 → FileNotFoundError, any other
+        status → OSError. Transport failures propagate as raised.
+        """
+        for attempt in (0, 1):
+            conn = self._conn()
+            try:
+                conn.request(
+                    "PROPFIND",
+                    quote(folder_path, safe="/:@!$&'()*+,;="),
+                    body,
+                    self._headers({"Depth": depth, "Content-Type": "application/xml"}),
+                )
+                resp = conn.getresponse()
+                if resp.status == 401:
+                    if attempt == 0 and self._refresh_auth():
+                        continue
+                    raise PermissionError("Authentication failed (HTTP 401) – check app password")
+                if resp.status == 404:
+                    raise FileNotFoundError(f"Folder not found: {label!r} (HTTP 404)")
+                if resp.status not in (207,):
+                    raise NextcloudHTTPError(
+                        resp.status, f"Unexpected HTTP status {resp.status} from {self.host}",
+                    )
+                return self._read_bounded(resp, _MAX_PROPFIND_BYTES, "PROPFIND")
+            finally:
+                conn.close()
+        raise PermissionError("Authentication failed (HTTP 401) – check app password")  # pragma: no cover
+
+    def list_folders(self, remote_folder: str = "") -> list[dict]:
+        """The folders directly inside *remote_folder* (the user's root for "").
+
+        One PROPFIND with Depth: 1 — the folder chooser walks the tree one
+        level at a time instead of asking for the whole account at once.
+        Returns ``[{"name": "Holidays", "path": "Photos/Holidays"}, …]``, with
+        *path* relative to the user's files and without slashes at either end,
+        hidden (dot-) folders left out, sorted by name without regard to case.
+        """
+        rel = remote_folder.strip("/")
+        root = self.dav_root
+        folder_path = f"{root}/{rel}/" if rel else f"{root}/"
+        body = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<D:propfind xmlns:D="DAV:"><D:prop><D:resourcetype/></D:prop></D:propfind>'
+        )
+        data = self._propfind(folder_path, "1", body, rel or "/")
+        return self._parse_propfind_folders(data, rel)
+
+    def _parse_propfind_folders(self, data: bytes, parent: str) -> list[dict]:
+        ns = {"D": "DAV:"}
+        try:
+            root = _xml_fromstring(data)
+        except Exception:
+            # Same reasoning as _parse_propfind: a document defusedxml refuses
+            # or cannot parse lists nothing rather than aborting the caller.
+            LOGGER.warning(
+                "Rejected a malformed or hostile folder listing from %s",
+                self.host, exc_info=True,
+            )
+            return []
+        prefix = self.dav_root.rstrip("/") + "/"
+        parent = parent.strip("/")
+        seen: set[str] = set()
+        out: list[dict] = []
+        for response in root.findall("D:response", ns):
+            href = response.findtext("D:href", "", ns)
+            # Some servers answer with absolute URLs; only the path counts.
+            href_path = unquote(urlparse(href).path) if "://" in href else unquote(href)
+            prop = response.find(".//D:prop", ns)
+            if prop is None or prop.find("D:resourcetype/D:collection", ns) is None:
+                continue
+            if not href_path.startswith(prefix):
+                continue
+            rel = href_path[len(prefix):].strip("/")
+            if rel == parent or not rel:
+                continue
+            # Only direct children: a server that ignores Depth: 1 must not
+            # flatten the whole tree into one level.
+            head, _sep, name = rel.rpartition("/")
+            if head != parent or not name or name.startswith("."):
+                continue
+            if rel in seen:
+                continue
+            seen.add(rel)
+            out.append({"name": name, "path": rel})
+        out.sort(key=lambda entry: (entry["name"].lower(), entry["name"]))
+        return out
 
     def _parse_propfind(self, data: bytes, base_path: str) -> list[dict]:
         ns = {"D": "DAV:"}
@@ -411,6 +673,20 @@ class NextcloudClient:
     # Thumbnail via Nextcloud preview API
     # ------------------------------------------------------------------
 
+    def _files_relative(self, dav_path: str) -> str:
+        """*dav_path* relative to the user's files, as the preview API wants
+        it: everything after /remote.php/dav/files/<user id>/.
+
+        Read off the path itself, which came from the server's own listing,
+        rather than from dav_root — so a preview needs no extra round trip to
+        learn the user id.
+        """
+        prefix = self.base_path + _DAV_FILES
+        if dav_path.startswith(prefix):
+            _user, _sep, rest = dav_path[len(prefix):].partition("/")
+            return rest
+        return dav_path.lstrip("/")
+
     def ensure_thumbnail(
         self, dav_path: str, size: int = 256, remote_mtime: float | None = None,
     ) -> str | None:
@@ -422,20 +698,16 @@ class NextcloudClient:
         TCP/TLS handshake happens once and then every subsequent thumb just
         reuses the open socket — typically 10-30× faster than reconnecting.
         """
-        # Derive a stable local filename from the dav_path
-        safe = dav_path.lstrip("/").replace("/", "_")
-        dest = _NC_THUMB / f"{safe}.jpg"
+        dest = thumb_file_for(dav_path)
         # Not `dest.exists()` — see _cache_is_current: a file replaced on the
         # server keeps its cache filename.
         if self._cache_is_current(dest, remote_mtime):
             return str(dest)
         dest.parent.mkdir(parents=True, exist_ok=True)
 
-        # Strip /remote.php/dav/files/<user>/ prefix to get plain file path
-        prefix = self.dav_root + "/"
-        file_path = dav_path[len(prefix):] if dav_path.startswith(prefix) else dav_path.lstrip("/")
+        file_path = self._files_relative(dav_path)
         thumb_url = (
-            f"/index.php/apps/files/api/v1/thumbnail/{size}/{size}/"
+            f"{self.base_path}/index.php/apps/files/api/v1/thumbnail/{size}/{size}/"
             + quote(file_path, safe="/")
         )
 
@@ -458,6 +730,8 @@ class NextcloudClient:
                 # HTTP-level miss for *this* file (e.g. no preview available),
                 # not a dead server — return None without tripping the breaker.
                 resp.read()
+                if resp.status == 401 and attempt == 0 and self._refresh_auth():
+                    continue
                 LOGGER.debug("Nextcloud thumbnail HTTP %s for %s", resp.status, dav_path)
                 return None
             except Exception as exc:
@@ -486,8 +760,7 @@ class NextcloudClient:
         listing reports it) to have a copy that the server has since replaced
         re-downloaded instead of served from cache.
         """
-        safe = dav_path.lstrip("/").replace("/", "_")
-        dest = _NC_CACHE / safe
+        dest = cache_file_for(dav_path)
         if self._cache_is_current(dest, remote_mtime):
             return str(dest)
         dest.parent.mkdir(parents=True, exist_ok=True)
