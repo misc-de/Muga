@@ -68,6 +68,13 @@
   </screenshots>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.5.26" date="2026-12-30">
+      <description>
+        <p>Videos from YouTube that have an ad before them play. YouTube
+        serves such a video only a few seconds after it was asked for; Muga
+        now waits for that moment instead of giving up.</p>
+      </description>
+    </release>
     <release version="0.5.25" date="2026-12-26">
       <description>
         <p>Muga can use a Nextcloud account set up in Settings › Online
