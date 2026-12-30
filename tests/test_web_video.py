@@ -155,6 +155,36 @@ def test_a_page_goes_through_yt_dlp_with_the_format_choice():
     assert video.title == "Clip"
 
 
+@pytest.mark.parametrize("info,seconds", [
+    ({"requested_formats": [{"available_at": 1003}, {"available_at": 1004.5}]}, 4.5),
+    ({"available_at": 1002}, 2),
+    ({"_type": "playlist", "entries": [None, {"available_at": 1005}]}, 5),
+    ({"_type": "playlist", "entries": []}, 0),
+    ({"available_at": 990}, 0),              # served already
+    ({"available_at": None}, 0),
+    ({}, 0),                                 # most sites say nothing
+    ({"available_at": 9000}, 30),            # no spinner without an end
+])
+def test_the_wait_ends_when_the_site_serves_the_streams(info, seconds):
+    assert web_video.release_wait(info, 1000) == seconds
+
+
+@pytest.mark.parametrize("delay", [4, -4])
+def test_streams_behind_an_ad_are_waited_for_before_they_are_touched(monkeypatch, delay):
+    monkeypatch.setattr(web_video.time, "time", lambda: 1000)
+    fmt = {"vcodec": "avc1", "acodec": "none", "url": "https://cdn.example/v", "available_at": 1000 + delay}
+    sound = {**fmt, "vcodec": "none", "acodec": "mp4a", "url": "https://cdn.example/a"}
+    done = []
+
+    def fetch(_url, _headers):
+        done.append("fetch")
+        return b""
+
+    resolve(PAGE, run=_runner(json.dumps({"requested_formats": [fmt, sound]})),
+            which=lambda _name: "yt-dlp", fetch=fetch, sleep=done.append)
+    assert done == ([4] if delay > 0 else []) + ["fetch"]
+
+
 def test_hardware_codecs_come_first_and_nothing_above_1080p():
     choices = FORMAT.split("/")
     assert "vcodec^=avc1" in choices[0]

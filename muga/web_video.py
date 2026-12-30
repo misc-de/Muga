@@ -60,6 +60,11 @@ FORMAT = (
 # yt-dlp asks the site once or twice; a page that takes longer is not coming.
 RESOLVE_TIMEOUT = 60
 
+# YouTube serves the streams of a video with an ad before it only once the ad
+# could have been skipped, a few seconds later. An ad longer than this is not
+# waited for: the video then fails with an error instead of a spinner.
+MAX_RELEASE_WAIT = 30
+
 # The request headers the streams are fetched with, as yt-dlp says the site
 # expects them. Others (Accept, Sec-Fetch-*) GStreamer sets itself.
 _KEPT_HEADERS = ("User-Agent", "Referer", "Origin", "Cookie")
@@ -273,11 +278,21 @@ def as_dash(video: WebVideo, fetch: Callable[..., bytes] = fetch_head) -> WebVid
                     headers=video.headers, duration=video.duration)
 
 
+def release_wait(info: dict[str, Any], now: float) -> float:
+    """Seconds until the site serves the chosen streams, as yt-dlp says."""
+    if info.get("_type") == "playlist":  # its first video plays, see parse_info
+        info = next((e for e in info.get("entries") or [] if e), {})
+    times = [fmt.get("available_at") for fmt in info.get("requested_formats") or [info]]
+    release = max((t for t in times if isinstance(t, (int, float))), default=0)
+    return min(max(release - now, 0), MAX_RELEASE_WAIT)
+
+
 def resolve(
     url: str,
     run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
     which: Callable[[str], str | None] = shutil.which,
     fetch: Callable[..., bytes] = fetch_head,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> WebVideo:
     """The streams behind a link. Blocks for seconds: call it off the main loop."""
     if not is_web_url(url):
@@ -306,7 +321,11 @@ def resolve(
         raise WebVideoError("yt-dlp gave no readable answer") from err
     if not isinstance(info, dict):
         raise WebVideoError("yt-dlp gave no readable answer")
-    return as_dash(parse_info(url, info), fetch)
+    video = parse_info(url, info)
+    wait = release_wait(info, time.time())
+    if wait > 0:
+        sleep(wait)
+    return as_dash(video, fetch)
 
 
 # A download without ffmpeg cannot join separate picture and sound: then one
