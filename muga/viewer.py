@@ -295,7 +295,13 @@ class ViewerWindow(Adw.ApplicationWindow):
         self.download_button.set_tooltip_text(parent._("Download"))
         self.download_button.connect("clicked", self._on_download_clicked)
         self.download_button.set_visible(False)
-        header.pack_end(self.download_button)
+        header.pack_start(self.download_button)
+        # How far that is, beside the button: "42 %", then how it ended
+        self.download_label = Gtk.Label()
+        self.download_label.add_css_class("numeric")
+        self.download_label.set_ellipsize(Pango.EllipsizeMode.END)
+        self.download_label.set_visible(False)
+        header.pack_start(self.download_label)
 
         self.rotate_button = Gtk.Button.new_from_icon_name("object-rotate-right-symbolic")
         self.rotate_button.set_tooltip_text(parent._("Rotate clockwise"))
@@ -604,6 +610,7 @@ class ViewerWindow(Adw.ApplicationWindow):
 
     def _set_view_actions_visible(self, visible: bool) -> None:
         self.download_button.set_visible(False)
+        self.download_label.set_visible(False)
         self.delete_button.set_visible(visible)
         self.info_button.set_visible(visible)
         self.edit_button.set_visible(visible and _PIL_OK and not self._current_is_video)
@@ -640,6 +647,10 @@ class ViewerWindow(Adw.ApplicationWindow):
         self._set_view_actions_visible(False)
         self.download_button.set_visible(True)
         self.download_button.set_sensitive(True)
+        # The same video opened again while it is still downloading
+        percent = self.parent_window.web_download_percent(item.path)
+        if percent is not None:
+            self.show_download(item.path, f"{percent} %")
         self._apply_chrome_visibility()
         spinner = Gtk.Spinner()
         spinner.start()
@@ -712,11 +723,21 @@ class ViewerWindow(Adw.ApplicationWindow):
 
     def _on_download_clicked(self, _button: Gtk.Button) -> None:
         item = self.items[self.index]
-        started = self.parent_window.download_web_video(item.path)
-        # One download per link; the gallery says how far it is and when it is done
-        self.download_button.set_sensitive(False)
-        if not started:
+        # One download per link; the gallery tells show_download how far it is
+        if not self.parent_window.download_web_video(item.path):
+            self.download_button.set_sensitive(False)
             self.parent_window._set_status(self.parent_window._("This video is already downloading."))
+
+    def show_download(self, url: str, text: str, retry: bool = False) -> None:
+        """How far the download of a link is, beside the button of its video.
+
+        The button rests from the first click on, unless the download failed.
+        """
+        if not self.items or self.items[self.index].path != url:
+            return
+        self.download_label.set_label(text)
+        self.download_label.set_visible(True)
+        self.download_button.set_sensitive(retry)
 
     def _clear_stack(self) -> None:
         child = self.stack.get_first_child()

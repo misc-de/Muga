@@ -10,6 +10,7 @@ import re
 import subprocess
 import threading
 import xml.etree.ElementTree as ET
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -828,7 +829,10 @@ def test_a_download_needs_a_link_and_yt_dlp(tmp_path):
 
 class _App:
     def __init__(self):
-        self.holds, self.notes = 0, []
+        self.holds, self.notes, self.windows = 0, [], []
+
+    def get_windows(self):
+        return self.windows
 
     def hold(self):
         self.holds += 1
@@ -845,7 +849,7 @@ def _gallery(tmp_path, app):
     gallery = SimpleNamespace(
         settings=SimpleNamespace(videos_dir=str(tmp_path / "Videos")),
         get_application=lambda: app, _=lambda s: s, _set_status=status.append)
-    for name in ("_download_progress", "_download_done"):
+    for name in ("_download_progress", "_download_done", "_show_download_in_viewers", "web_download_percent"):
         setattr(gallery, name, getattr(app_module.GalleryWindow, name).__get__(gallery))
     return gallery, status
 
@@ -875,7 +879,7 @@ def test_a_download_runs_for_the_gallery_and_ends_in_a_notification(tmp_path, mo
     assert notes == [("Video downloaded", "Clip [abc].mp4")]
     # The app was held for the download and let go afterwards
     assert app.holds == 0 and len(app.notes) == 1
-    assert gallery._web_downloads == set()
+    assert gallery._web_downloads == {}
 
 
 def test_the_same_link_downloads_once_at_a_time(tmp_path, monkeypatch):
@@ -901,7 +905,7 @@ def test_a_failed_download_says_why(tmp_path, monkeypatch, error, body):
     app = _App()
     app.holds = 1
     gallery, status = _gallery(tmp_path, app)
-    gallery._web_downloads = {PAGE}
+    gallery._web_downloads = {PAGE: 12}
     gallery._download_done(PAGE, error)
     assert notes == [("Download failed", body)]
     assert status == ["Download failed"] and app.holds == 0
@@ -919,3 +923,81 @@ def test_the_download_button_hands_the_link_to_the_gallery():
     assert started == [PAGE, PAGE]
     button.set_sensitive.assert_called_with(False)
     assert status == ["This video is already downloading."]
+
+
+def _watching(monkeypatch, *urls):
+    """Viewers open on urls, with what the label beside the button was told."""
+    real = viewer_module.ViewerWindow
+
+    class Viewer:
+        show_download = real.show_download
+
+        def __init__(self, url):
+            self.items, self.index = [web_item(url)], 0
+            self.download_label, self.download_button = MagicMock(), MagicMock()
+
+        def texts(self):
+            return [call.args[0] for call in self.download_label.set_label.call_args_list]
+    monkeypatch.setattr(viewer_module, "ViewerWindow", Viewer)
+    return [Viewer(url) for url in urls]
+
+
+def test_the_video_s_window_says_how_far_its_download_is(tmp_path, monkeypatch):
+    monkeypatch.setattr(app_module, "idle_once", lambda fn, *args: fn(*args))
+    monkeypatch.setattr(app_module.Gio.Notification, "new", staticmethod(lambda title: MagicMock()))
+    monkeypatch.setattr(app_module.threading, "Thread", lambda target, daemon: SimpleNamespace(start=target))
+
+    def fake_download(url, folder, progress):
+        for percent in (41.7, 100.0, 3.0, 100.0):    # the picture, then the sound
+            progress(percent)
+        return folder / "Clip [abc].mp4"
+    monkeypatch.setattr(web_video, "download", fake_download)
+    app = _App()
+    mine, other = _watching(monkeypatch, PAGE, "https://other.example/")
+    app.windows = [object(), mine, other]
+    gallery, _status = _gallery(tmp_path, app)
+    assert app_module.GalleryWindow.download_web_video(gallery, PAGE)
+    # Never back to 3 %, and no 100 % before the file is there
+    assert mine.texts() == ["0 %", "41 %", "99 %", "99 %", "99 %", "Video downloaded"]
+    assert other.texts() == []
+    mine.download_button.set_sensitive.assert_called_with(False)
+    assert gallery.web_download_percent(PAGE) is None
+
+
+def test_a_failed_download_can_be_tried_again_from_its_video(tmp_path, monkeypatch):
+    monkeypatch.setattr(app_module.Gio.Notification, "new", staticmethod(lambda title: MagicMock()))
+    app = _App()
+    app.windows = _watching(monkeypatch, PAGE)
+    gallery, _status = _gallery(tmp_path, app)
+    gallery._web_downloads = {PAGE: 12}
+    assert gallery.web_download_percent(PAGE) == 12
+    gallery._download_done(PAGE, WebVideoError("ERROR: Video unavailable"))
+    assert app.windows[0].texts() == ["Download failed"]
+    app.windows[0].download_button.set_sensitive.assert_called_with(True)
+
+
+@pytest.mark.parametrize("percent, texts", [(None, []), (42, ["42 %"])])
+def test_a_video_opened_again_shows_its_running_download(monkeypatch, percent, texts):
+    real_show = viewer_module.ViewerWindow._show_web_video
+    viewer, = _watching(monkeypatch, PAGE)
+    viewer.parent_window = SimpleNamespace(web_download_percent=lambda url: percent)
+    viewer._set_view_actions_visible = lambda visible: None
+
+    class Shown(Exception):
+        pass
+
+    def stop():
+        raise Shown    # what follows draws the spinner and resolves the link
+    viewer._apply_chrome_visibility = stop
+    with pytest.raises(Shown):
+        real_show(viewer, viewer.items[0])
+    assert viewer.texts() == texts
+    viewer.download_button.set_sensitive.assert_called_with(percent is None)
+
+
+def test_the_controls_of_a_video_are_a_finger_high():
+    css = (Path(app_module.__file__).parent / "gallery_style.py").read_text()
+    button = css[css.index("video controls button {"):].split("}")[0]
+    scale = css[css.index("video controls scale.horizontal {"):].split("}")[0]
+    # GTK's theme adds 5 px around a button and 12 px around a scale: 44 px each, from 34
+    assert "min-height: 34px" in button and "min-height: 20px" in scale

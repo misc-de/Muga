@@ -434,6 +434,16 @@ class GalleryStyleGestureMixin:
                 color: white;
                 border-radius: 14px;
             }
+            /* The controls under a playing video: 44 px high instead of GTK's
+               34, so a finger hits them, with icons to match */
+            video controls button {
+                min-width: 34px;
+                min-height: 34px;
+                -gtk-icon-size: 21px;
+            }
+            video controls scale.horizontal {
+                min-height: 20px;
+            }
             /* Editor toolbar: icons follow the standard window foreground so
                they stay legible in both light and dark themes (the viewer
                window's fullscreen black backdrop would otherwise tint the
