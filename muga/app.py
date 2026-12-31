@@ -2083,16 +2083,17 @@ class GalleryWindow(
         notification says when it is (the gallery may never have been shown).
         False when that link is already downloading.
         """
-        downloads = self.__dict__.setdefault("_web_downloads", set())
+        downloads = self.__dict__.setdefault("_web_downloads", {})
         if url in downloads:
             return False
-        downloads.add(url)
+        downloads[url] = 0
         from .config import default_path
         folder = Path(self.settings.videos_dir or default_path("videos")).expanduser()
         app = self.get_application()
         if app is not None:
             app.hold()
         self._set_status(self._("Downloading video…"))
+        self._show_download_in_viewers(url, "0 %")
 
         def progress(percent: float) -> None:
             idle_once(self._download_progress, url, percent)
@@ -2109,12 +2110,30 @@ class GalleryWindow(
         threading.Thread(target=worker, daemon=True).start()
         return True
 
+    def web_download_percent(self, url: str) -> int | None:
+        """How far the download of a link is; None when it is not downloading."""
+        return self.__dict__.get("_web_downloads", {}).get(url)
+
+    def _show_download_in_viewers(self, url: str, text: str, retry: bool = False) -> None:
+        from .viewer import ViewerWindow
+        app = self.get_application()
+        for window in app.get_windows() if app is not None else ():
+            if isinstance(window, ViewerWindow):
+                window.show_download(url, text, retry)
+
     def _download_progress(self, url: str, percent: float) -> None:
-        if url in getattr(self, "_web_downloads", ()):
-            self._set_status(f"{self._('Downloading video…')} {int(percent)} %")
+        before = self.web_download_percent(url)
+        if before is None:
+            return
+        # Picture and sound come one after the other, each counted from 0: the number never
+        # falls back, and 100 is left to the end, when both are joined in the file
+        percent = max(before, min(int(percent), 99))
+        self._web_downloads[url] = percent
+        self._set_status(f"{self._('Downloading video…')} {percent} %")
+        self._show_download_in_viewers(url, f"{percent} %")
 
     def _download_done(self, url: str, result: object) -> None:
-        self.__dict__.setdefault("_web_downloads", set()).discard(url)
+        self.__dict__.setdefault("_web_downloads", {}).pop(url, None)
         app = self.get_application()
         if isinstance(result, Path):
             title, body = self._("Video downloaded"), result.name
@@ -2126,6 +2145,7 @@ class GalleryWindow(
             else:
                 body = str(result)
             self._set_status(title)
+        self._show_download_in_viewers(url, title, retry=not isinstance(result, Path))
         if app is not None:
             note = Gio.Notification.new(title)
             note.set_body(body)

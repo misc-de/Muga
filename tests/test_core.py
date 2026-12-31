@@ -503,6 +503,7 @@ def test_viewer_has_close_header_but_no_navigation_buttons() -> None:
     assert "window-close-symbolic" in viewer_source
     assert "header.pack_start(self.delete_button)" in viewer_source
     assert "header.pack_start(self.info_button)" in viewer_source
+    assert "header.pack_start(self.download_button)" in viewer_source
     assert "header.pack_end(self.rotate_button)" in viewer_source
     assert "header.pack_end(self.edit_button)" in viewer_source
     assert "header.pack_end(self.close_button)" in viewer_source
