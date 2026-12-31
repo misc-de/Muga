@@ -55,11 +55,15 @@ jobs:
         # python3-* on the runner. --strict then fails on the first one that
         # is not on PyPI (bcc, in practice) — a fact about the runner image,
         # not about Muga's dependencies.
+        #
+        # CVE-2026-137940 is a crash in Pillow's ImageMath, which Muga does not
+        # use (tests/test_dependency_audit.py holds it to that), and no
+        # release fixes it yet. Drop the exception once one does.
         run: |
           python3 -m venv .audit
           .audit/bin/pip install --upgrade pip pip-audit
           .audit/bin/pip install $(python3 scripts/audit_requirements.py)
-          .audit/bin/pip-audit --strict
+          .audit/bin/pip-audit --strict --ignore-vuln CVE-2026-137940
 
   test:
     name: pytest (${{ matrix.python }})

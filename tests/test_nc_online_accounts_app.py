@@ -14,7 +14,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from tests.conftest import requires_display
+from tests.conftest import requires_display, wait_for_dialog
 
 app_mod = pytest.importorskip("muga.app")
 
@@ -720,6 +720,7 @@ def test_the_question_on_a_real_window(gallery_window) -> None:
         win.settings.nextcloud_goa_suggested = []
         win.settings.nextcloud_goa_account_id = ""
         win.settings.nextcloud_url = ""
+        win.present()
         win._goa_accounts_found([_account()], ask=True)
         dialog = win._goa_question
         assert isinstance(dialog, app_mod.Adw.AlertDialog)
@@ -731,6 +732,7 @@ def test_the_question_on_a_real_window(gallery_window) -> None:
         assert dialog.get_response_label("no") == "No"
         dialog.emit("response", "yes")
         choose.assert_called_once_with(_account())
+        wait_for_dialog(dialog)
         dialog.force_close()
         assert win._goa_question is None
 

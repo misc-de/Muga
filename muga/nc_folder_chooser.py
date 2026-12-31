@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 import ssl
 import threading
-from typing import Callable, Iterable
+from typing import TYPE_CHECKING, Callable, Iterable
 
 import gi
 
@@ -23,6 +23,9 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 
 from gi.repository import Adw, GLib, Gtk
+
+if TYPE_CHECKING:
+    from .nextcloud import NextcloudClient
 
 LOGGER = logging.getLogger(__name__)
 
@@ -162,9 +165,9 @@ class NcFolderChooser(Adw.Dialog):
     def __init__(
         self,
         translate: Callable[[str], str],
-        client_factory: Callable[[], object],
+        client_factory: Callable[[], NextcloudClient],
         *,
-        on_done: Callable[[list[str]], None],
+        on_done: Callable[[list[str]], object],
         in_use: Iterable[str] = (),
         multiple: bool = True,
         title: str | None = None,
@@ -173,7 +176,7 @@ class NcFolderChooser(Adw.Dialog):
         super().__init__()
         self._ = translate
         self._client_factory = client_factory
-        self._client = None
+        self._client: NextcloudClient | None = None
         self._client_lock = threading.Lock()
         self._on_done = on_done
         self.in_use = {p.strip("/") for p in in_use if p}

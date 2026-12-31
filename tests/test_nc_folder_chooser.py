@@ -13,7 +13,7 @@ import time
 
 import pytest
 
-from tests.conftest import requires_display
+from tests.conftest import requires_display, wait_for_dialog
 
 chooser_mod = pytest.importorskip("muga.nc_folder_chooser")
 
@@ -161,7 +161,9 @@ def test_folders_from_several_levels_are_added_at_once(gtk_app) -> None:
 
     window = Adw.ApplicationWindow(application=gtk_app)
     try:
+        window.present()
         chooser.present(window)
+        wait_for_dialog(chooser)
         chooser._add_button.emit("clicked")
         assert done == [["Documents", "Photos/Holidays"]]
         _wait(lambda: client.closed)  # the dialog's client goes with it

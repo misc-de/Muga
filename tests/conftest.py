@@ -220,6 +220,24 @@ def gallery_window(gtk_app):
     win.destroy()
 
 
+def wait_for_dialog(dialog, timeout: float = 5.0) -> None:
+    """Run the main loop until the content of *dialog* is on screen.
+
+    Before that, libadwaita 1.5 (Ubuntu 24.04) takes a close() without ever
+    emitting "closed"; the window the dialog belongs to must be presented too.
+    """
+    import time
+
+    from gi.repository import GLib
+
+    context = GLib.MainContext.default()
+    deadline = time.monotonic() + timeout
+    while not dialog.get_child().get_mapped():
+        assert time.monotonic() < deadline, "the dialog never came up"
+        context.iteration(False)
+        time.sleep(0.005)
+
+
 @pytest.fixture
 def pump():
     """Run pending GLib main-loop work to completion.

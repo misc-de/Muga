@@ -2262,9 +2262,10 @@ class GalleryWindow(
 
     def _on_page_popped(self, _view: Adw.NavigationView, page: Adw.NavigationPage) -> None:
         # Back arrow, swipe, Escape or the mouse's back button all end here.
-        if page is self._settings_page:
+        settings_page = self._settings_page
+        if settings_page is not None and page is settings_page:
             self._settings_page = None
-            page.teardown()
+            settings_page.teardown()
 
     def _show_privacy_info(self, _button: Gtk.Button) -> None:
         """Show privacy and help information dialog."""

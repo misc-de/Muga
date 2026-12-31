@@ -1680,8 +1680,8 @@ class CameraWindow(
         third = max(48, h // 6)            # lower/upper third offset
         user_vertical = max(120, self.get_width() // 3)
 
-        kw = dict(neutral=neutral, right=right, third=third,
-                  user_vertical=user_vertical)
+        kw: dict[str, Any] = dict(neutral=neutral, right=right, third=third,
+                                  user_vertical=user_vertical)
         is_landscape = orientation_is_landscape(orientation)
         if neutral:
             # Neutral handedness: keep the portrait layout (icons row

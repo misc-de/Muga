@@ -164,17 +164,18 @@ def accounts_from_managed_objects(objects: dict) -> list[GoaAccount]:
         files = interfaces.get(FILES_IFACE)
         # The Files interface is only there while the switch is on; a stale
         # FilesDisabled=true with the interface still attached counts as off.
-        files_on = isinstance(files, dict) and not bool(account.get("FilesDisabled", False))
-        server_url = base_url_from_files_uri(str(files.get("Uri") or "")) if files_on else ""
+        if not isinstance(files, dict) or bool(account.get("FilesDisabled", False)):
+            files = None
+        server_url = base_url_from_files_uri(str(files.get("Uri") or "")) if files is not None else ""
         out.append(GoaAccount(
             id=account_id,
             object_path=str(path),
             identity=str(account.get("Identity") or ""),
             presentation_identity=str(account.get("PresentationIdentity") or ""),
             server_url=server_url,
-            files_enabled=files_on,
+            files_enabled=files is not None,
             attention_needed=bool(account.get("AttentionNeeded", False)),
-            accept_ssl_errors=bool(files.get("AcceptSslErrors", False)) if files_on else False,
+            accept_ssl_errors=files is not None and bool(files.get("AcceptSslErrors", False)),
         ))
     out.sort(key=lambda a: (a.label.lower(), a.id))
     return out
