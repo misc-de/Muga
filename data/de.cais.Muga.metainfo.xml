@@ -68,6 +68,13 @@
   </screenshots>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.5.27" date="2026-12-31">
+      <description>
+        <p>The window of a web video says how far its download is, right
+        beside the download button, which is now on the left. The controls of
+        a playing video are 30 % higher and easier to hit with a finger.</p>
+      </description>
+    </release>
     <release version="0.5.26" date="2026-12-30">
       <description>
         <p>Videos from YouTube that have an ad before them play. YouTube
