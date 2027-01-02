@@ -1139,6 +1139,58 @@ def test_a_video_has_no_share_button(viewer_window, pump) -> None:
     assert win.share_button.get_visible() is False
 
 
+@requires_display
+def test_the_slideshow_can_be_started_from_a_photo(viewer_window, pump) -> None:
+    win = viewer_window()
+    win.show_item()
+    pump()
+
+    assert win.slideshow_button.get_visible() is True
+    win.slideshow_button.emit("clicked")
+    assert win._slideshow_active is True
+    win._stop_slideshow()
+
+
+@requires_display
+def test_a_single_photo_has_no_slideshow(viewer_window, pump) -> None:
+    win = viewer_window(count=1)
+    win.show_item()
+    pump()
+
+    assert win.slideshow_button.get_visible() is False
+
+
+@requires_display
+def test_a_running_slideshow_can_be_stopped_on_a_video(viewer_window, pump) -> None:
+    """Swiped onto a video by hand, the button must not vanish mid-show."""
+    win = viewer_window()
+    win.items[1] = MediaItem(
+        id=99, path="/nowhere/clip.mp4", category="videos", media_type="video",
+        folder="/nowhere", name="clip.mp4", mtime=1.7e9, size=0, thumb_path=None,
+    )
+    win._start_slideshow()
+    win.index = 1
+    win.show_item()
+    pump()
+    assert win.slideshow_button.get_visible() is True
+
+    win._stop_slideshow()
+    assert win.slideshow_button.get_visible() is False
+
+
+@requires_display
+def test_edit_mode_hides_the_slideshow(viewer_window, pump) -> None:
+    win = viewer_window()
+    win.show_item()
+    pump()
+    win._enter_edit_mode()
+    pump()
+    assert win.slideshow_button.get_visible() is False
+    win._exit_edit_mode()
+    pump()
+    assert win.slideshow_button.get_visible() is True
+
+
 def test_a_nextcloud_photo_is_shared_from_its_downloaded_copy() -> None:
     """open_share_dialog drops nextcloud:// paths — it would do nothing."""
     parent = MagicMock()
