@@ -606,6 +606,7 @@ class ViewerWindow(Adw.ApplicationWindow):
             self.delete_button.set_visible(True)
             self.info_button.set_visible(True)
             self.share_button.set_visible(True)
+            self._update_slideshow_button()
             self.edit_button.set_visible(_PIL_OK)
             self.rotate_button.set_visible(True)
             self._current_display_path = item.path
@@ -618,11 +619,23 @@ class ViewerWindow(Adw.ApplicationWindow):
         self.info_button.set_visible(visible)
         self.edit_button.set_visible(visible and _PIL_OK and not self._current_is_video)
         self.rotate_button.set_visible(visible and not self._current_is_video)
-        self.slideshow_button.set_visible(visible and not self._current_is_video)  # Slideshow only for images
+        if visible:
+            self._update_slideshow_button()
+        else:
+            self.slideshow_button.set_visible(self._slideshow_active)
         # Share is image-only — videos can't be sent as e-mail attachments
         # in any sane size, and the dialog uses xdg-email which only knows
         # how to attach files (not stream videos).
         self.share_button.set_visible(visible and not self._current_is_video)
+
+    def _update_slideshow_button(self) -> None:
+        """On a photo, with a second one to move on to — a slideshow of one
+        photo would just stand still. Shown on any item while a slideshow
+        runs, so it can always be stopped."""
+        has_slides = sum(1 for it in self.items if not it.is_video) > 1
+        self.slideshow_button.set_visible(
+            self._slideshow_active or (has_slides and not self._current_is_video)
+        )
 
     def _on_share_clicked(self, _btn: Gtk.Button) -> None:
         if not self.items:
@@ -926,6 +939,7 @@ class ViewerWindow(Adw.ApplicationWindow):
                 self.info_button.set_visible(True)
                 # Shares the downloaded copy, see _on_share_clicked.
                 self.share_button.set_visible(True)
+                self._update_slideshow_button()
                 self.edit_button.set_visible(_PIL_OK)
                 self.rotate_button.set_visible(True)
         finally:
@@ -1877,6 +1891,7 @@ class ViewerWindow(Adw.ApplicationWindow):
         self.edit_button.set_visible(False)
         self.rotate_button.set_visible(False)
         self.share_button.set_visible(False)
+        self.slideshow_button.set_visible(False)
         self.cancel_edit_button.set_visible(True)
         self.save_edit_button.set_visible(True)
         self.undo_button.set_visible(True)
@@ -2250,6 +2265,8 @@ class ViewerWindow(Adw.ApplicationWindow):
         if self._slideshow_timeout_id is not None:
             GLib.source_remove(self._slideshow_timeout_id)
             self._slideshow_timeout_id = None
+        # Stopped on a video, it was only shown because it was running.
+        self._update_slideshow_button()
 
     def _schedule_next_slide(self) -> None:
         """Schedule the next slide transition."""
