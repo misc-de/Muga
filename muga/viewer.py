@@ -284,6 +284,14 @@ class ViewerWindow(Adw.ApplicationWindow):
         self.info_button.set_visible(False)
         header.pack_start(self.info_button)
 
+        # Right of Info, as in the gallery's header. Photos only, see
+        # _set_view_actions_visible.
+        self.share_button = Gtk.Button.new_from_icon_name("folder-publicshare-symbolic")
+        self.share_button.set_tooltip_text(parent._("Share"))
+        self.share_button.connect("clicked", self._on_share_clicked)
+        self.share_button.set_visible(False)
+        header.pack_start(self.share_button)
+
         self.edit_button = Gtk.Button.new_from_icon_name("document-edit-symbolic")
         self.edit_button.set_tooltip_text(parent._("Edit"))
         self.edit_button.connect("clicked", self._enter_edit_mode)
@@ -342,12 +350,6 @@ class ViewerWindow(Adw.ApplicationWindow):
         self.slideshow_button.connect("clicked", self._toggle_slideshow)
         self.slideshow_button.set_visible(False)
         header.pack_end(self.slideshow_button)
-
-        self.share_button = Gtk.Button.new_from_icon_name("folder-publicshare-symbolic")
-        self.share_button.set_tooltip_text(parent._("Share"))
-        self.share_button.connect("clicked", self._on_share_clicked)
-        self.share_button.set_visible(False)
-        header.pack_end(self.share_button)
 
         # Only for 360° photos: the sphere on or off, and the photo as the
         # phone's moving background
@@ -603,6 +605,7 @@ class ViewerWindow(Adw.ApplicationWindow):
         else:
             self.delete_button.set_visible(True)
             self.info_button.set_visible(True)
+            self.share_button.set_visible(True)
             self.edit_button.set_visible(_PIL_OK)
             self.rotate_button.set_visible(True)
             self._current_display_path = item.path
@@ -625,10 +628,16 @@ class ViewerWindow(Adw.ApplicationWindow):
         if not self.items:
             return
         item = self.items[self.index]
+        path = item.path
+        # A Nextcloud photo is on screen from its downloaded copy. The dialog
+        # drops nextcloud:// paths (nothing can attach them), so hand it the
+        # copy instead.
+        if is_nc_path(path) and self._current_display_path:
+            path = self._current_display_path
         # Route through the gallery's shared dialog so the viewer share
         # button and the selection-mode share button look identical and
         # gain new methods (cloud, social, …) in lockstep later.
-        self.parent_window.open_share_dialog([item.path])
+        self.parent_window.open_share_dialog([path])
 
     def _set_view_gestures_enabled(self, enabled: bool) -> None:
         phase = Gtk.PropagationPhase.CAPTURE if enabled else Gtk.PropagationPhase.NONE
@@ -915,6 +924,8 @@ class ViewerWindow(Adw.ApplicationWindow):
                 self._show_local_image(local_path)
                 self.delete_button.set_visible(False)
                 self.info_button.set_visible(True)
+                # Shares the downloaded copy, see _on_share_clicked.
+                self.share_button.set_visible(True)
                 self.edit_button.set_visible(_PIL_OK)
                 self.rotate_button.set_visible(True)
         finally:

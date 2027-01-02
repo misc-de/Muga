@@ -1110,6 +1110,47 @@ def test_show_item_enables_the_photo_actions(viewer_window, pump) -> None:
 
 
 @requires_display
+def test_a_photo_can_be_shared_from_the_viewer(viewer_window, pump) -> None:
+    """Share sits at the top left, right of Info, and opens the gallery's
+    share dialog for the photo on screen."""
+    win = viewer_window()
+    win.show_item()
+    pump()
+
+    assert win.share_button.get_visible() is True
+    assert win.info_button.get_next_sibling() is win.share_button
+
+    with patch.object(win.parent_window, "open_share_dialog") as share:
+        win.share_button.emit("clicked")
+    share.assert_called_once_with([win.items[0].path])
+
+
+@requires_display
+def test_a_video_has_no_share_button(viewer_window, pump) -> None:
+    win = viewer_window()
+    win.items[0] = MediaItem(
+        id=99, path="/nowhere/clip.mp4", category="videos", media_type="video",
+        folder="/nowhere", name="clip.mp4", mtime=1.7e9, size=0, thumb_path=None,
+    )
+    win.show_item()
+    pump()
+
+    assert win.info_button.get_visible() is True
+    assert win.share_button.get_visible() is False
+
+
+def test_a_nextcloud_photo_is_shared_from_its_downloaded_copy() -> None:
+    """open_share_dialog drops nextcloud:// paths — it would do nothing."""
+    parent = MagicMock()
+    win = SimpleNamespace(
+        items=[SimpleNamespace(path="nextcloud://Photos/a.jpg")], index=0,
+        _current_display_path="/cache/muga/nc/a.jpg", parent_window=parent,
+    )
+    viewer.ViewerWindow._on_share_clicked(win, None)
+    parent.open_share_dialog.assert_called_once_with(["/cache/muga/nc/a.jpg"])
+
+
+@requires_display
 def test_show_item_keeps_the_chrome_choice_across_navigation(viewer_window, pump) -> None:
     """Otherwise the header and pills snap back into view on every swipe."""
     win = viewer_window()
