@@ -553,6 +553,27 @@ def test_deliberately_chosen_unlimited_cache_is_respected(tmp_path: Path, monkey
     assert config.Settings.load().cache_max_mb == 0
 
 
+@pytest.mark.parametrize(("stored", "expected"), [
+    (None, "both"),
+    # "images" was the old default, written out without anyone picking it.
+    ({"pictures_media_filter": "images"}, "both"),
+    ({"pictures_media_filter": "videos"}, "videos"),
+    ({"pictures_media_filter": "images", "pictures_media_filter_migrated": True}, "images"),
+])
+def test_the_overview_shows_videos_unless_told_otherwise(
+        tmp_path: Path, monkeypatch, stored, expected) -> None:
+    from muga import config
+
+    cfg = tmp_path / "config"
+    cfg.mkdir()
+    monkeypatch.setattr(config, "CONFIG_DIR", cfg)
+    if stored is not None:
+        (cfg / "settings.json").write_text(json.dumps(stored))
+    assert config.Settings.load().media_filter_for("pictures") == expected
+    # The switch is written out: a second start reads the same.
+    assert config.Settings.load().media_filter_for("pictures") == expected
+
+
 def test_a_fresh_install_starts_in_english(tmp_path: Path, monkeypatch) -> None:
     """English is the source language, so it is what Muga shows until a
     translation is picked."""

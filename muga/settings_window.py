@@ -2475,7 +2475,7 @@ class SettingsPage(Adw.NavigationPage):
         extras edit dialog so the UX stays consistent."""
         current = self.settings.pictures_media_filter
         if current not in ("both", "images", "videos"):
-            current = "images"
+            current = "both"
 
         dialog = Adw.AlertDialog(
             heading=self._("Edit folder"),
@@ -2510,6 +2510,9 @@ class SettingsPage(Adw.NavigationPage):
             new_val = filter_values[filter_row.get_selected()]
             self.settings.pictures_media_filter = new_val
             self.parent_window.settings.pictures_media_filter = new_val
+            # A choice from here on, not the old default: see Settings.load.
+            self.settings.pictures_media_filter_migrated = True
+            self.parent_window.settings.pictures_media_filter_migrated = True
             self.parent_window.settings.save()
             # Re-render only if Overview is currently visible — otherwise
             # the change applies the next time the user shows it.

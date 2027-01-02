@@ -363,10 +363,14 @@ class Settings:
     # never deleted — pictures_dir is preserved purely for legacy load()
     # compatibility and is no longer scanned.
     pictures_hidden: bool = False
-    # Media-type filter for Overview. Defaults to "images" so the historic
-    # Pictures view (images-only) keeps its semantics on upgrade. Allowed:
-    # "both", "images", "videos" — same vocabulary as extras.
-    pictures_media_filter: str = "images"
+    # Media-type filter for Overview. Allowed: "both", "images", "videos" —
+    # same vocabulary as extras.
+    pictures_media_filter: str = "both"
+    # One-shot marker for the "images" → "both" default change. Older installs
+    # have "images" in settings.json without anyone having picked it; they move
+    # to the new default once. Picking a filter in Settings sets the flag, so
+    # "images" chosen from then on stays.
+    pictures_media_filter_migrated: bool = False
 
     # Disk cache budget for thumbnails + downloaded NC originals (MB).
     # 0 means "unlimited"; any positive value triggers LRU eviction.
@@ -546,6 +550,13 @@ class Settings:
                 "Language was following the system by default — defaulting to %r",
                 settings.language,
             )
+            settings.save()
+        if (not settings.pictures_media_filter_migrated
+                and settings.pictures_media_filter == "images"):
+            # Same reasoning as above: "images" was the old default.
+            settings.pictures_media_filter = "both"
+            settings.pictures_media_filter_migrated = True
+            LOGGER.info("Overview was limited to images by default — now shows videos too")
             settings.save()
         if settings._sanitize_nextcloud_folders():
             settings.save()
@@ -756,7 +767,7 @@ class Settings:
         split)."""
         if category == "pictures":
             val = self.pictures_media_filter
-            return val if val in ("both", "images", "videos") else "images"
+            return val if val in ("both", "images", "videos") else "both"
         if not category.startswith("location:"):
             return None
         try:

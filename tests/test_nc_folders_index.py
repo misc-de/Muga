@@ -146,10 +146,25 @@ def test_the_overview_folds_in_every_folder(db) -> None:
     _add(db, "nextcloud://v.mp4", "nextcloud:1", "v.mp4", 4, media_type="video")
     db.commit()
     with_nc = {i.name for i in db.list_media("pictures", include_nc=True, media_filter="both")}
-    assert with_nc == {"local.jpg", "a.jpg", "b.jpg"}
+    assert with_nc == {"local.jpg", "a.jpg", "b.jpg", "v.mp4"}
     without = {i.name for i in db.list_media("pictures", include_nc=False, media_filter="both")}
     assert without == {"local.jpg"}
-    assert db.count_media("pictures", include_nc=True, media_filter="both") == 3
+    assert db.count_media("pictures", include_nc=True, media_filter="both") == 4
+
+
+def test_the_overview_filter_applies_to_nextcloud_too(db) -> None:
+    _add(db, "/home/u/Photos/l.jpg", "photos", "l.jpg", 1)
+    _add(db, "/home/u/Videos/l.mp4", "videos", "l.mp4", 2, media_type="video")
+    _add(db, "nextcloud://r.jpg", "nextcloud", "r.jpg", 3)
+    _add(db, "nextcloud://r.mp4", "nextcloud", "r.mp4", 4, media_type="video")
+    db.commit()
+
+    def names(media_filter):
+        return {i.name for i in db.list_media(
+            "pictures", include_nc=True, media_filter=media_filter)}
+
+    assert names("images") == {"l.jpg", "r.jpg"}
+    assert names("videos") == {"l.mp4", "r.mp4"}
 
 
 def test_a_server_file_in_two_folders_is_shown_once_in_the_overview(db) -> None:

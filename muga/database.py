@@ -878,19 +878,20 @@ class Database:
             # `category != 'pictures'` excludes any stale rows the migration
             # missed; NC is folded in only when the caller explicitly opted
             # into it via include_nc, matching the historic pictures view.
+            # The type filter applies to local and NC rows alike.
             args_pic: list = []
-            base_pic = f"category != 'pictures' AND NOT {NC_CATEGORY_SQL}"
             if media_filter == "videos":
-                base_pic += " AND media_type = 'video'"
-            elif media_filter != "both":
-                base_pic += " AND media_type = 'image'"
+                type_sql = " AND media_type = 'video'"
+            elif media_filter == "both":
+                type_sql = ""
+            else:
+                type_sql = " AND media_type = 'image'"
+            base_pic = f"category != 'pictures' AND NOT {NC_CATEGORY_SQL}{type_sql}"
             if folder:
                 base_pic += " AND folder = ?"
                 args_pic.append(folder)
             if include_nc:
-                base_pic = (
-                    f"({base_pic}) OR ({NC_CATEGORY_SQL} AND media_type = 'image')"
-                )
+                base_pic = f"({base_pic}) OR ({NC_CATEGORY_SQL}{type_sql})"
             return Database._one_row_per_file(
                 base_pic, args_pic, merge_remote=include_nc,
                 use_checksums=use_checksums,
